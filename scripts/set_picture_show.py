@@ -66,7 +66,7 @@ class ImageTextWindow(QDialog):
         self.button_timer = QTimer(self)
         self.button_timer.setSingleShot(True)
         self.button_timer.timeout.connect(self.show_result_buttons)
-        self.button_timer.start(10000)
+        self.button_timer.start(4000)
 
         button_layout = QHBoxLayout()
         button_layout.addStretch()

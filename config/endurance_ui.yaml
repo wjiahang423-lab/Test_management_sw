@@ -1,0 +1,29 @@
+# 机械臂耐久测试上位机 · 界面与应用默认配置
+#
+# 设备地址、ROS 接口、关节限位、伺服使能/主站命令仍以
+# scripts/arm/arm_interface.yaml 和 motion_interface.yaml 为准。
+# 这里只放界面和上位机默认参数，方便现场调整。
+
+window:
+  title: "机械臂耐久测试上位机 · 192.168.88.20"
+  width: 1280
+  height: 820
+
+remote:
+  # 机器人上的 MetaMove 动作目录（相对 $HOME）
+  meta_move_dir: "mc/install/mc_meta_tasks/share/mc_meta_tasks/config/meta_move/jiyi1"
+
+defaults:
+  speed: 0.30          # 关节最大速度比例，0.30 ≈ 30%
+  dwell: 1.0           # 每个点位停留（秒）
+  duration_min: 0.0    # 运行时长（分钟），0 = 不限
+  countdown_min: 30.0  # 倒计时停止默认（分钟）
+
+stall:
+  enabled: true
+  timeout_s: 3.0       # 目标误差无下降判定时间
+  move_deg: 0.03       # 误差下降多少才算有进展
+
+command:
+  default: "ros2 topic echo /mc/robot_status --once"
+  timeout_s: 60

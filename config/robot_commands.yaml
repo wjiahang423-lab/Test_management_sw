@@ -1,0 +1,28 @@
+# 机械臂耐久测试上位机 · 关键运控命令
+#
+# 本文件集中覆盖以下三条链路，方便现场修改：
+#   1. EtherCAT 主站启动
+#   2. 伺服使能
+#   3. 运控栈启动（伺服层 / 控制器 / robot_app）
+#
+# 未写的字段仍使用 scripts/arm/arm_interface.yaml 和
+# scripts/arm/motion_interface.yaml 中的配置。
+
+master:
+  # 主站启动命令；${etherkit_bin}、${precheck_config} 会被 arm_interface.yaml
+  # 的 master.etherkit_bin / master.precheck_config 替换。
+  command: "sudo ${etherkit_bin} -n ${precheck_config}"
+  check_command: "pgrep -af '[z]ioneer_etherkit'"
+
+servo:
+  # 单轴伺服使能命令；占位符：
+  #   {enter_dir} {sudo_password} {cia402_tools} {joint} {enable_mode}
+  enable: "cd {enter_dir} && echo '{sudo_password}' | sudo -S {cia402_tools} -s {joint} -m {enable_mode}"
+  enable_mode: 8
+  enable_timeout_s: 120
+
+motion:
+  # 运控栈三层启动命令
+  servo_command: "ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node"
+  controller_command: "python3 hw_controller_manager.py"
+  app_command: "stdbuf -oL -eL ros2 run mc_task_manager robot_app"

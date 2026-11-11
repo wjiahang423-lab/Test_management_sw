@@ -21,9 +21,10 @@ import paramiko
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    from arm_driver import INTERFACE
+    from arm_driver import INTERFACE, OPERATION_COMMANDS
 except Exception:
     INTERFACE = {}
+    OPERATION_COMMANDS = {}
 
 try:
     import test_api
@@ -52,23 +53,33 @@ def _cfg():
     jog = jog or {}
     dev = INTERFACE.get("device") if isinstance(INTERFACE, dict) else None
     dev = dev or {}
+    servo = (OPERATION_COMMANDS.get("servo")
+             if isinstance(OPERATION_COMMANDS, dict) else None)
+    servo = servo if isinstance(servo, dict) else {}
     # 优先使用实际 EtherCAT 从站位置列表；现场链首有 2 个 FCE1100，
-    # 不能直接用关节编号 1..14 当从站位置。
-    joints = (jog.get("enable_slaves") or jog.get("joints")
-              or list(range(1, 15)))
+    # 不能直接用关节编号 1..16 当从站位置。
+    joints = (servo.get("enable_slaves") or jog.get("enable_slaves")
+              or jog.get("joints") or list(range(1, 17)))
+    commands = jog.get("commands") or {}
     return {
         "host": dev.get("host", "192.168.88.20"),
         "port": int(dev.get("port", 22)),
         "user": dev.get("user", "zioneer"),
         "password": str(dev.get("password", "123")),
         "connect_timeout": float(dev.get("connect_timeout", 6.0)),
-        "enter_dir": jog.get("enter_dir", "/opt/zioneer_etherkit"),
-        "cia402_tools": jog.get("cia402_tools", "/opt/zioneer_etherkit/bin/cia402_tools"),
-        "sudo_password": str(jog.get("sudo_password", dev.get("sudo_password", "123"))),
-        "enable_mode": int(jog.get("enable_mode", 8)),
-        "enable_template": str((jog.get("commands") or {}).get("enable", "")),
+        "enter_dir": servo.get("enter_dir",
+                               jog.get("enter_dir", "/opt/zioneer_etherkit")),
+        "cia402_tools": servo.get(
+            "cia402_tools",
+            jog.get("cia402_tools", "/opt/zioneer_etherkit/bin/cia402_tools")),
+        "sudo_password": str(jog.get("sudo_password",
+                                     dev.get("sudo_password", "123"))),
+        "enable_mode": int(servo.get("enable_mode",
+                                     jog.get("enable_mode", 8))),
+        "enable_template": str(servo.get("enable", commands.get("enable", ""))),
         "joints": [int(j) for j in joints],
-        "timeout": float(jog.get("enable_timeout_s", 120.0)),
+        "timeout": float(servo.get("enable_timeout_s",
+                                   jog.get("enable_timeout_s", 120.0))),
     }
 
 
@@ -142,7 +153,7 @@ class _EnableSession(object):
         while time.time() < deadline:
             text = self._text()
             if done_marker in text:
-                _log("[使能] 14 轴使能命令执行完成，后台会话保持")
+                _log("[使能] 16 轴使能命令执行完成，后台会话保持")
                 return
             if fail_marker in text:
                 raise RuntimeError("部分关节使能失败：\n%s" % self._tail())

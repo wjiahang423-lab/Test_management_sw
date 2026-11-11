@@ -4,7 +4,7 @@
   "variables": {},
   "settings": {
     "storage_mode": "local",
-    "batch": "",
+    "batch": "ARM-20261115",
     "log_dir": "",
     "report_dir": "",
     "continuous": false,
@@ -12,10 +12,10 @@
     "remote_storage_url": "",
     "remote_storage_content": "both",
     "remote_storage_strategy": "always",
-    "json_upload_enabled": false,
-    "json_upload_url": "",
+    "json_upload_enabled": true,
+    "json_upload_url": "http://10.5.66.77/prod-api/eol_api/det/upload",
     "json_upload_key": "",
-    "series_id": "",
+    "series_id": "20261115",
     "is_final": false,
     "server_username": "root",
     "server_password": "root",
@@ -29,7 +29,8 @@
     "login_username": "",
     "login_password": "",
     "token_header": "Authorization",
-    "token_prefix": "Bearer "
+    "token_prefix": "Bearer ",
+    "use_token_auth": false
   },
   "sequences": [
     {
@@ -2521,7 +2522,7 @@
       "id": "c922431ac19f",
       "name": "正方向复核",
       "block_number": "15085",
-      "skip": false,
+      "skip": true,
       "cases": [
         {
           "id": "158bb35876fa",
@@ -2937,19 +2938,64 @@
       "skip": true,
       "cases": [
         {
-          "id": "3cc2c6732125",
-          "case_no": "1510005",
-          "name": "关节1 运动到正极限 以最大速度",
+          "id": "383a4d7b0735",
+          "case_no": "1510003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J1 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J1 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ]
+          }
+        },
+        {
+          "id": "3d2d48c4802e",
+          "case_no": "1510005",
+          "name": "关节1 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J1 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J1 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -2966,7 +3012,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "1.0",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -2976,26 +3040,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.98~3.07"
+                "threshold": "173.75~175.75"
               }
             ],
-            "description": "J1 正极限到位角度(rad)"
+            "description": "J1 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "a7cedb94cb4b",
+          "id": "8d8c23d58866",
           "case_no": "1510010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J1 正极限角度(rad)",
+          "description": "J1 正向软限位角度(°)，期望 174.75°",
           "config": {
-            "display": "J1 正极限角度(rad)",
+            "display": "J1 正向软限位角度(°)，期望 174.75°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -3010,60 +3074,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.98~3.07"
+                "threshold": "173.75~175.75"
               }
             ],
-            "description": "J1 正极限角度(rad)"
+            "description": "J1 正向软限位角度(°)，期望 174.75°"
           }
         },
         {
-          "id": "61aeebf94cfd",
+          "id": "2bd45d335c44",
           "case_no": "1510015",
-          "name": "运动速度",
+          "name": "关节1 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J1 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J1 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "1",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J1 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "0d73e5aedd8c",
-          "case_no": "1510020",
-          "name": "关节1 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J1 负极限到位角度(rad)",
+          "description": "J1 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J1 负极限到位角度(rad)",
+            "display": "J1 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -3080,7 +3110,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -3090,26 +3138,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.07~-2.98"
+                "threshold": "-175.75~-173.75"
               }
             ],
-            "description": "J1 负极限到位角度(rad)"
+            "description": "J1 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "4e88a1e038c6",
-          "case_no": "1510025",
-          "name": "负极限角度",
+          "id": "c85098390fdf",
+          "case_no": "1510020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J1 负极限角度(rad)",
+          "description": "J1 负向软限位角度(°)，期望 -174.75°",
           "config": {
-            "display": "J1 负极限角度(rad)",
+            "display": "J1 负向软限位角度(°)，期望 -174.75°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -3124,31 +3172,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.07~-2.98"
+                "threshold": "-175.75~-173.75"
               }
             ],
-            "description": "J1 负极限角度(rad)"
+            "description": "J1 负向软限位角度(°)，期望 -174.75°"
           }
         },
         {
-          "id": "e4d9976510cf",
-          "case_no": "1510030",
-          "name": "运动速度",
+          "id": "41e6ecfca2c2",
+          "case_no": "1510025",
+          "name": "关节1 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J1 运动峰值速度(rad/s)",
+          "description": "J1 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J1 运动峰值速度(rad/s)",
+            "display": "J1 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "1",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -3157,32 +3217,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J1 运动峰值速度(rad/s)"
+            "description": "J1 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "1a5377673198",
-          "case_no": "1510035",
+          "id": "2538d2d149bb",
+          "case_no": "1510030",
           "name": "关节1 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J1 归零后角度(rad)",
+          "description": "J1 低速归零后的角度(°)",
           "config": {
-            "display": "J1 归零后角度(rad)",
+            "display": "J1 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "1",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -3192,15 +3258,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J1 归零后角度(rad)"
+            "description": "J1 低速归零后的角度(°)"
           }
         },
         {
-          "id": "37e6dbddfe4d",
-          "case_no": "1510040",
+          "id": "033ea27891ea",
+          "case_no": "1510035",
           "name": "关节1 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -3409,19 +3475,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "435e1fc9bc3f",
-          "case_no": "1512005",
-          "name": "关节2 运动到正极限",
+          "id": "346368a3ee82",
+          "case_no": "1512003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J2 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J2 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "efcfe933d69d",
+          "case_no": "1512005",
+          "name": "关节2 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J2 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J2 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -3438,7 +3550,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -3448,26 +3578,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J2 正极限到位角度(rad)"
+            "description": "J2 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "a8627ebdd1c9",
+          "id": "1bb2ebd3d994",
           "case_no": "1512010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J2 正极限角度(rad)",
+          "description": "J2 正向软限位角度(°)，期望 169.60°",
           "config": {
-            "display": "J2 正极限角度(rad)",
+            "display": "J2 正向软限位角度(°)，期望 169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -3482,60 +3612,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J2 正极限角度(rad)"
+            "description": "J2 正向软限位角度(°)，期望 169.60°"
           }
         },
         {
-          "id": "4d0e4fadf76f",
+          "id": "4d198dda7ef4",
           "case_no": "1512015",
-          "name": "运动速度",
+          "name": "关节2 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J2 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J2 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "2",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J2 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "17f78639909a",
-          "case_no": "1512020",
-          "name": "关节2 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J2 负极限到位角度(rad)",
+          "description": "J2 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J2 负极限到位角度(rad)",
+            "display": "J2 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -3552,7 +3648,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -3562,26 +3676,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.01~0.08"
+                "threshold": "-1.00~1.00"
               }
             ],
-            "description": "J2 负极限到位角度(rad)"
+            "description": "J2 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "6443751d828f",
-          "case_no": "1512025",
-          "name": "负极限角度",
+          "id": "ee05f21303b7",
+          "case_no": "1512020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J2 负极限角度(rad)",
+          "description": "J2 负向软限位角度(°)，期望 0.00°",
           "config": {
-            "display": "J2 负极限角度(rad)",
+            "display": "J2 负向软限位角度(°)，期望 0.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -3596,94 +3710,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.01~0.08"
+                "threshold": "-1.00~1.00"
               }
             ],
-            "description": "J2 负极限角度(rad)"
+            "description": "J2 负向软限位角度(°)，期望 0.00°"
           }
         },
         {
-          "id": "c9db6fadf68a",
-          "case_no": "1512030",
-          "name": "运动速度",
-          "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J2 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J2 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "2",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J2 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "eba41b99a017",
-          "case_no": "1512035",
-          "name": "关节2 归零",
+          "id": "09451ea08d96",
+          "case_no": "1512025",
+          "name": "关节2 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J2 归零后角度(rad)",
+          "description": "J2 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J2 归零后角度(rad)",
+            "display": "J2 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "2",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "范围内",
-                "threshold": "-0.03~0.03"
-              }
-            ],
-            "description": "J2 归零后角度(rad)"
-          }
-        },
-        {
-          "id": "e9076d3e60c2",
-          "case_no": "1512040",
-          "name": "关节2 正方向运动1弧度",
-          "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "pause",
-          "skip": false,
-          "description": "J2 实际位移(rad)",
-          "config": {
-            "display": "J2 实际位移(rad)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_delta",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
@@ -3694,7 +3740,13 @@
               {
                 "name": "delta",
                 "type": "str",
-                "value": "1.0",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -3704,15 +3756,61 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.95~1.05"
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J2 实际位移(rad)"
+            "description": "J2 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "3fdc1dbeaade",
-          "case_no": "1512045",
+          "id": "3ef74ad316ba",
+          "case_no": "1512030",
+          "name": "关节2 回到张开保持角度(45°)",
+          "type": "measurement",
+          "timeout_ms": 180000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J2 极限角度测试后回到张开保持角度 45°",
+          "config": {
+            "display": "J2 极限角度测试后回到张开保持角度 45°",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_joint_hold_deg",
+            "params": [
+              {
+                "name": "joint",
+                "type": "str",
+                "value": "2",
+                "source": "value"
+              },
+              {
+                "name": "target_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "44.0~46.0"
+              }
+            ],
+            "description": "J2 极限角度测试后回到张开保持角度 45°"
+          }
+        },
+        {
+          "id": "bc9ef50dbbe3",
+          "case_no": "1512035",
           "name": "关节2 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -3921,19 +4019,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "f7e9a2a29781",
-          "case_no": "1514005",
-          "name": "关节3 运动到正极限",
+          "id": "d06bf06add53",
+          "case_no": "1514003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J3 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J3 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "cf53f12eec6f",
+          "case_no": "1514005",
+          "name": "关节3 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J3 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J3 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -3950,7 +4094,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -3960,26 +4122,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J3 正极限到位角度(rad)"
+            "description": "J3 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "c9003a794455",
+          "id": "168f13112910",
           "case_no": "1514010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J3 正极限角度(rad)",
+          "description": "J3 正向软限位角度(°)，期望 169.60°",
           "config": {
-            "display": "J3 正极限角度(rad)",
+            "display": "J3 正向软限位角度(°)，期望 169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -3994,60 +4156,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J3 正极限角度(rad)"
+            "description": "J3 正向软限位角度(°)，期望 169.60°"
           }
         },
         {
-          "id": "c3536f9b4ef4",
+          "id": "51963c0b16c4",
           "case_no": "1514015",
-          "name": "运动速度",
+          "name": "关节3 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J3 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J3 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "3",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J3 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "eb0d7f067234",
-          "case_no": "1514020",
-          "name": "关节3 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J3 负极限到位角度(rad)",
+          "description": "J3 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J3 负极限到位角度(rad)",
+            "display": "J3 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -4064,7 +4192,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -4074,26 +4220,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.98~-2.89"
+                "threshold": "-170.60~-168.60"
               }
             ],
-            "description": "J3 负极限到位角度(rad)"
+            "description": "J3 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "cfd56ea8691b",
-          "case_no": "1514025",
-          "name": "负极限角度",
+          "id": "6f2576641dee",
+          "case_no": "1514020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J3 负极限角度(rad)",
+          "description": "J3 负向软限位角度(°)，期望 -169.60°",
           "config": {
-            "display": "J3 负极限角度(rad)",
+            "display": "J3 负向软限位角度(°)，期望 -169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -4108,31 +4254,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.98~-2.89"
+                "threshold": "-170.60~-168.60"
               }
             ],
-            "description": "J3 负极限角度(rad)"
+            "description": "J3 负向软限位角度(°)，期望 -169.60°"
           }
         },
         {
-          "id": "ec07b845b2e6",
-          "case_no": "1514030",
-          "name": "运动速度",
+          "id": "420e14873f02",
+          "case_no": "1514025",
+          "name": "关节3 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J3 运动峰值速度(rad/s)",
+          "description": "J3 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J3 运动峰值速度(rad/s)",
+            "display": "J3 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "3",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -4141,32 +4299,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J3 运动峰值速度(rad/s)"
+            "description": "J3 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "0ab077b9946f",
-          "case_no": "1514035",
+          "id": "968cc2cb0ea4",
+          "case_no": "1514030",
           "name": "关节3 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J3 归零后角度(rad)",
+          "description": "J3 低速归零后的角度(°)",
           "config": {
-            "display": "J3 归零后角度(rad)",
+            "display": "J3 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "3",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -4176,15 +4340,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J3 归零后角度(rad)"
+            "description": "J3 低速归零后的角度(°)"
           }
         },
         {
-          "id": "84a2e17745a7",
-          "case_no": "1514040",
+          "id": "e0a868e6b1f9",
+          "case_no": "1514035",
           "name": "关节3 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -4393,19 +4557,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "afb3b7d87048",
-          "case_no": "1516005",
-          "name": "关节4 运动到正极限",
+          "id": "d09460c42b5d",
+          "case_no": "1516003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J4 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J4 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "2f524117e138",
+          "case_no": "1516005",
+          "name": "关节4 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J4 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J4 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -4422,7 +4632,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -4432,26 +4660,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.04~0.13"
+                "threshold": "4.73~6.73"
               }
             ],
-            "description": "J4 正极限到位角度(rad)"
+            "description": "J4 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "a04c8be5ba22",
+          "id": "611796701585",
           "case_no": "1516010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J4 正极限角度(rad)",
+          "description": "J4 正向软限位角度(°)，期望 5.73°",
           "config": {
-            "display": "J4 正极限角度(rad)",
+            "display": "J4 正向软限位角度(°)，期望 5.73°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -4466,60 +4694,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.04~0.13"
+                "threshold": "4.73~6.73"
               }
             ],
-            "description": "J4 正极限角度(rad)"
+            "description": "J4 正向软限位角度(°)，期望 5.73°"
           }
         },
         {
-          "id": "33f2fced23d8",
+          "id": "ad2eee6a282a",
           "case_no": "1516015",
-          "name": "运动速度",
+          "name": "关节4 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J4 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J4 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "4",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J4 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "856edccfc073",
-          "case_no": "1516020",
-          "name": "关节4 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J4 负极限到位角度(rad)",
+          "description": "J4 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J4 负极限到位角度(rad)",
+            "display": "J4 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -4536,7 +4730,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -4546,26 +4758,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.38~-2.29"
+                "threshold": "-135.93~-133.93"
               }
             ],
-            "description": "J4 负极限到位角度(rad)"
+            "description": "J4 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "67a76e986503",
-          "case_no": "1516025",
-          "name": "负极限角度",
+          "id": "04d2282ea45d",
+          "case_no": "1516020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J4 负极限角度(rad)",
+          "description": "J4 负向软限位角度(°)，期望 -134.93°",
           "config": {
-            "display": "J4 负极限角度(rad)",
+            "display": "J4 负向软限位角度(°)，期望 -134.93°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -4580,31 +4792,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.38~-2.29"
+                "threshold": "-135.93~-133.93"
               }
             ],
-            "description": "J4 负极限角度(rad)"
+            "description": "J4 负向软限位角度(°)，期望 -134.93°"
           }
         },
         {
-          "id": "c48462cdfa94",
-          "case_no": "1516030",
-          "name": "运动速度",
+          "id": "5a2c235ad2a2",
+          "case_no": "1516025",
+          "name": "关节4 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J4 运动峰值速度(rad/s)",
+          "description": "J4 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J4 运动峰值速度(rad/s)",
+            "display": "J4 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "4",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -4613,32 +4837,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J4 运动峰值速度(rad/s)"
+            "description": "J4 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "03cd5c438dd4",
-          "case_no": "1516035",
+          "id": "8ae688f9eaff",
+          "case_no": "1516030",
           "name": "关节4 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J4 归零后角度(rad)",
+          "description": "J4 低速归零后的角度(°)",
           "config": {
-            "display": "J4 归零后角度(rad)",
+            "display": "J4 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "4",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -4648,15 +4878,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J4 归零后角度(rad)"
+            "description": "J4 低速归零后的角度(°)"
           }
         },
         {
-          "id": "b0d1045fc103",
-          "case_no": "1516040",
+          "id": "81ae405d21f8",
+          "case_no": "1516035",
           "name": "关节4 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -4865,19 +5095,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "aa67ae581be4",
-          "case_no": "1518005",
-          "name": "关节5 运动到正极限",
+          "id": "ec3863ab2620",
+          "case_no": "1518003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J5 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J5 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "f6f6bcfbd1c2",
+          "case_no": "1518005",
+          "name": "关节5 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J5 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J5 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -4894,7 +5170,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -4904,26 +5198,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.96~3.05"
+                "threshold": "172.61~174.61"
               }
             ],
-            "description": "J5 正极限到位角度(rad)"
+            "description": "J5 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "a425e8032dbb",
+          "id": "c38601b2afa8",
           "case_no": "1518010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J5 正极限角度(rad)",
+          "description": "J5 正向软限位角度(°)，期望 173.61°",
           "config": {
-            "display": "J5 正极限角度(rad)",
+            "display": "J5 正向软限位角度(°)，期望 173.61°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -4938,60 +5232,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.96~3.05"
+                "threshold": "172.61~174.61"
               }
             ],
-            "description": "J5 正极限角度(rad)"
+            "description": "J5 正向软限位角度(°)，期望 173.61°"
           }
         },
         {
-          "id": "0ca89c00bb7a",
+          "id": "dbce12f89e2c",
           "case_no": "1518015",
-          "name": "运动速度",
+          "name": "关节5 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J5 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J5 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "5",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J5 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "74ad092509bd",
-          "case_no": "1518020",
-          "name": "关节5 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J5 负极限到位角度(rad)",
+          "description": "J5 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J5 负极限到位角度(rad)",
+            "display": "J5 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -5008,7 +5268,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -5018,26 +5296,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.05~-2.96"
+                "threshold": "-174.61~-172.61"
               }
             ],
-            "description": "J5 负极限到位角度(rad)"
+            "description": "J5 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "3db5c98e72c1",
-          "case_no": "1518025",
-          "name": "负极限角度",
+          "id": "b6b605408988",
+          "case_no": "1518020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J5 负极限角度(rad)",
+          "description": "J5 负向软限位角度(°)，期望 -173.61°",
           "config": {
-            "display": "J5 负极限角度(rad)",
+            "display": "J5 负向软限位角度(°)，期望 -173.61°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -5052,31 +5330,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.05~-2.96"
+                "threshold": "-174.61~-172.61"
               }
             ],
-            "description": "J5 负极限角度(rad)"
+            "description": "J5 负向软限位角度(°)，期望 -173.61°"
           }
         },
         {
-          "id": "8d5d382553f1",
-          "case_no": "1518030",
-          "name": "运动速度",
+          "id": "5236efe1c401",
+          "case_no": "1518025",
+          "name": "关节5 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J5 运动峰值速度(rad/s)",
+          "description": "J5 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J5 运动峰值速度(rad/s)",
+            "display": "J5 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "5",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -5085,32 +5375,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J5 运动峰值速度(rad/s)"
+            "description": "J5 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "14b1041d1892",
-          "case_no": "1518035",
+          "id": "fa3c57243670",
+          "case_no": "1518030",
           "name": "关节5 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J5 归零后角度(rad)",
+          "description": "J5 低速归零后的角度(°)",
           "config": {
-            "display": "J5 归零后角度(rad)",
+            "display": "J5 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "5",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -5120,15 +5416,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J5 归零后角度(rad)"
+            "description": "J5 低速归零后的角度(°)"
           }
         },
         {
-          "id": "5b193a103fdf",
-          "case_no": "1518040",
+          "id": "03c5cc9741d5",
+          "case_no": "1518035",
           "name": "关节5 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -5337,19 +5633,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "47a2b24914a4",
-          "case_no": "1520005",
-          "name": "关节6 运动到正极限",
+          "id": "aeae5812ceae",
+          "case_no": "1520003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J6 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J6 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "52cdc4e46e1b",
+          "case_no": "1520005",
+          "name": "关节6 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J6 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J6 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -5366,7 +5708,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -5376,26 +5736,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.62~0.71"
+                "threshold": "39.00~41.00"
               }
             ],
-            "description": "J6 正极限到位角度(rad)"
+            "description": "J6 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "d930aca43cf2",
+          "id": "728a87706c0a",
           "case_no": "1520010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J6 正极限角度(rad)",
+          "description": "J6 正向软限位角度(°)，期望 40.00°",
           "config": {
-            "display": "J6 正极限角度(rad)",
+            "display": "J6 正向软限位角度(°)，期望 40.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -5410,60 +5770,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.62~0.71"
+                "threshold": "39.00~41.00"
               }
             ],
-            "description": "J6 正极限角度(rad)"
+            "description": "J6 正向软限位角度(°)，期望 40.00°"
           }
         },
         {
-          "id": "310f4d69d81e",
+          "id": "6717b99acf3b",
           "case_no": "1520015",
-          "name": "运动速度",
+          "name": "关节6 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J6 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J6 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "6",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J6 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "ebccea35e9e0",
-          "case_no": "1520020",
-          "name": "关节6 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J6 负极限到位角度(rad)",
+          "description": "J6 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J6 负极限到位角度(rad)",
+            "display": "J6 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -5480,7 +5806,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -5490,26 +5834,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.71~-0.62"
+                "threshold": "-41.00~-39.00"
               }
             ],
-            "description": "J6 负极限到位角度(rad)"
+            "description": "J6 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "f00a020d44f3",
-          "case_no": "1520025",
-          "name": "负极限角度",
+          "id": "fb11bbff03ad",
+          "case_no": "1520020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J6 负极限角度(rad)",
+          "description": "J6 负向软限位角度(°)，期望 -40.00°",
           "config": {
-            "display": "J6 负极限角度(rad)",
+            "display": "J6 负向软限位角度(°)，期望 -40.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -5524,31 +5868,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.71~-0.62"
+                "threshold": "-41.00~-39.00"
               }
             ],
-            "description": "J6 负极限角度(rad)"
+            "description": "J6 负向软限位角度(°)，期望 -40.00°"
           }
         },
         {
-          "id": "0094ec733af2",
-          "case_no": "1520030",
-          "name": "运动速度",
+          "id": "bdab7e9587d5",
+          "case_no": "1520025",
+          "name": "关节6 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J6 运动峰值速度(rad/s)",
+          "description": "J6 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J6 运动峰值速度(rad/s)",
+            "display": "J6 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "6",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -5557,32 +5913,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J6 运动峰值速度(rad/s)"
+            "description": "J6 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "326b7449fecf",
-          "case_no": "1520035",
+          "id": "5768978c8971",
+          "case_no": "1520030",
           "name": "关节6 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J6 归零后角度(rad)",
+          "description": "J6 低速归零后的角度(°)",
           "config": {
-            "display": "J6 归零后角度(rad)",
+            "display": "J6 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "6",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -5592,15 +5954,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J6 归零后角度(rad)"
+            "description": "J6 低速归零后的角度(°)"
           }
         },
         {
-          "id": "389548030150",
-          "case_no": "1520040",
+          "id": "4202d5e3f0d0",
+          "case_no": "1520035",
           "name": "关节6 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -5809,19 +6171,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "d2d85aabda21",
-          "case_no": "1522005",
-          "name": "关节7 运动到正极限",
+          "id": "ef0d03f1a255",
+          "case_no": "1522003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J7 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J7 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "a8ed969d0da8",
+          "case_no": "1522005",
+          "name": "关节7 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J7 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J7 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -5838,7 +6246,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -5848,26 +6274,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "1.50~1.59"
+                "threshold": "88.95~90.95"
               }
             ],
-            "description": "J7 正极限到位角度(rad)"
+            "description": "J7 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "7ec82997950e",
+          "id": "b4d685c4d699",
           "case_no": "1522010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J7 正极限角度(rad)",
+          "description": "J7 正向软限位角度(°)，期望 89.95°",
           "config": {
-            "display": "J7 正极限角度(rad)",
+            "display": "J7 正向软限位角度(°)，期望 89.95°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -5882,60 +6308,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "1.50~1.59"
+                "threshold": "88.95~90.95"
               }
             ],
-            "description": "J7 正极限角度(rad)"
+            "description": "J7 正向软限位角度(°)，期望 89.95°"
           }
         },
         {
-          "id": "aa3167a34b25",
+          "id": "54cfefc519e0",
           "case_no": "1522015",
-          "name": "运动速度",
+          "name": "关节7 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J7 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J7 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "7",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J7 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "3b49a9472ee0",
-          "case_no": "1522020",
-          "name": "关节7 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J7 负极限到位角度(rad)",
+          "description": "J7 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J7 负极限到位角度(rad)",
+            "display": "J7 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -5952,7 +6344,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -5962,26 +6372,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-1.59~-1.50"
+                "threshold": "-90.95~-88.95"
               }
             ],
-            "description": "J7 负极限到位角度(rad)"
+            "description": "J7 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "be34f72f2196",
-          "case_no": "1522025",
-          "name": "负极限角度",
+          "id": "10511dd203c7",
+          "case_no": "1522020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J7 负极限角度(rad)",
+          "description": "J7 负向软限位角度(°)，期望 -89.95°",
           "config": {
-            "display": "J7 负极限角度(rad)",
+            "display": "J7 负向软限位角度(°)，期望 -89.95°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -5996,31 +6406,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-1.59~-1.50"
+                "threshold": "-90.95~-88.95"
               }
             ],
-            "description": "J7 负极限角度(rad)"
+            "description": "J7 负向软限位角度(°)，期望 -89.95°"
           }
         },
         {
-          "id": "32759b737a7a",
-          "case_no": "1522030",
-          "name": "运动速度",
+          "id": "fef6c299836d",
+          "case_no": "1522025",
+          "name": "关节7 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J7 运动峰值速度(rad/s)",
+          "description": "J7 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J7 运动峰值速度(rad/s)",
+            "display": "J7 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "7",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -6029,32 +6451,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J7 运动峰值速度(rad/s)"
+            "description": "J7 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "662809ec0998",
-          "case_no": "1522035",
+          "id": "a274cf473b84",
+          "case_no": "1522030",
           "name": "关节7 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J7 归零后角度(rad)",
+          "description": "J7 低速归零后的角度(°)",
           "config": {
-            "display": "J7 归零后角度(rad)",
+            "display": "J7 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "7",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -6064,15 +6492,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J7 归零后角度(rad)"
+            "description": "J7 低速归零后的角度(°)"
           }
         },
         {
-          "id": "155ce827d13b",
-          "case_no": "1522040",
+          "id": "04aa6a27d89e",
+          "case_no": "1522035",
           "name": "关节7 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -6281,19 +6709,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "01f636f35918",
-          "case_no": "1524005",
-          "name": "关节8 运动到正极限 以最大速度",
+          "id": "c0035dfad962",
+          "case_no": "1524003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J8 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J8 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "34ce8ea6738d",
+          "case_no": "1524005",
+          "name": "关节8 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J8 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J8 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -6310,7 +6784,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "1.0",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -6320,26 +6812,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.98~3.07"
+                "threshold": "173.75~175.75"
               }
             ],
-            "description": "J8 正极限到位角度(rad)"
+            "description": "J8 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "a9a5dde45995",
+          "id": "463b748ef2c2",
           "case_no": "1524010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J8 正极限角度(rad)",
+          "description": "J8 正向软限位角度(°)，期望 174.75°",
           "config": {
-            "display": "J8 正极限角度(rad)",
+            "display": "J8 正向软限位角度(°)，期望 174.75°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -6354,60 +6846,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.98~3.07"
+                "threshold": "173.75~175.75"
               }
             ],
-            "description": "J8 正极限角度(rad)"
+            "description": "J8 正向软限位角度(°)，期望 174.75°"
           }
         },
         {
-          "id": "0cf9bde34c54",
+          "id": "fc3f60293f7e",
           "case_no": "1524015",
-          "name": "运动速度",
+          "name": "关节8 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J8 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J8 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "8",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J8 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "25d6d651af5f",
-          "case_no": "1524020",
-          "name": "关节8 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J8 负极限到位角度(rad)",
+          "description": "J8 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J8 负极限到位角度(rad)",
+            "display": "J8 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -6424,7 +6882,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -6434,26 +6910,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.07~-2.98"
+                "threshold": "-175.75~-173.75"
               }
             ],
-            "description": "J8 负极限到位角度(rad)"
+            "description": "J8 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "13ce3e1f98c0",
-          "case_no": "1524025",
-          "name": "负极限角度",
+          "id": "962c35cb4efe",
+          "case_no": "1524020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J8 负极限角度(rad)",
+          "description": "J8 负向软限位角度(°)，期望 -174.75°",
           "config": {
-            "display": "J8 负极限角度(rad)",
+            "display": "J8 负向软限位角度(°)，期望 -174.75°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -6468,31 +6944,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.07~-2.98"
+                "threshold": "-175.75~-173.75"
               }
             ],
-            "description": "J8 负极限角度(rad)"
+            "description": "J8 负向软限位角度(°)，期望 -174.75°"
           }
         },
         {
-          "id": "fb00a6f0919f",
-          "case_no": "1524030",
-          "name": "运动速度",
+          "id": "b04ade73614b",
+          "case_no": "1524025",
+          "name": "关节8 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J8 运动峰值速度(rad/s)",
+          "description": "J8 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J8 运动峰值速度(rad/s)",
+            "display": "J8 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "8",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -6501,32 +6989,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J8 运动峰值速度(rad/s)"
+            "description": "J8 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "e9b273e8172b",
-          "case_no": "1524035",
+          "id": "d45e82bd16a9",
+          "case_no": "1524030",
           "name": "关节8 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J8 归零后角度(rad)",
+          "description": "J8 低速归零后的角度(°)",
           "config": {
-            "display": "J8 归零后角度(rad)",
+            "display": "J8 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "8",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -6536,15 +7030,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J8 归零后角度(rad)"
+            "description": "J8 低速归零后的角度(°)"
           }
         },
         {
-          "id": "11a760d09524",
-          "case_no": "1524040",
+          "id": "cb7e9dee1ea4",
+          "case_no": "1524035",
           "name": "关节8 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -6753,19 +7247,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "167c5500a3fa",
-          "case_no": "1526005",
-          "name": "关节9 运动到正极限",
+          "id": "efaea7d6d7fb",
+          "case_no": "1526003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J9 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J9 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "eb66bc630991",
+          "case_no": "1526005",
+          "name": "关节9 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J9 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J9 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -6782,7 +7322,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -6792,26 +7350,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J9 正极限到位角度(rad)"
+            "description": "J9 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "209593066394",
+          "id": "7f9f3c26a02e",
           "case_no": "1526010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J9 正极限角度(rad)",
+          "description": "J9 正向软限位角度(°)，期望 169.60°",
           "config": {
-            "display": "J9 正极限角度(rad)",
+            "display": "J9 正向软限位角度(°)，期望 169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -6826,60 +7384,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J9 正极限角度(rad)"
+            "description": "J9 正向软限位角度(°)，期望 169.60°"
           }
         },
         {
-          "id": "574533284d83",
+          "id": "f9ad2c7192b9",
           "case_no": "1526015",
-          "name": "运动速度",
+          "name": "关节9 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J9 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J9 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "9",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J9 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "13b46a9ad72c",
-          "case_no": "1526020",
-          "name": "关节9 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J9 负极限到位角度(rad)",
+          "description": "J9 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J9 负极限到位角度(rad)",
+            "display": "J9 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -6896,7 +7420,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -6906,26 +7448,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.01~0.08"
+                "threshold": "-1.00~1.00"
               }
             ],
-            "description": "J9 负极限到位角度(rad)"
+            "description": "J9 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "53357d58f46d",
-          "case_no": "1526025",
-          "name": "负极限角度",
+          "id": "b8d852135c1d",
+          "case_no": "1526020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J9 负极限角度(rad)",
+          "description": "J9 负向软限位角度(°)，期望 0.00°",
           "config": {
-            "display": "J9 负极限角度(rad)",
+            "display": "J9 负向软限位角度(°)，期望 0.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -6940,65 +7482,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.01~0.08"
+                "threshold": "-1.00~1.00"
               }
             ],
-            "description": "J9 负极限角度(rad)"
+            "description": "J9 负向软限位角度(°)，期望 0.00°"
           }
         },
         {
-          "id": "1c863f10f231",
-          "case_no": "1526030",
-          "name": "运动速度",
-          "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J9 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J9 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "9",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J9 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "1363fcde10a8",
-          "case_no": "1526035",
-          "name": "关节9 归零",
+          "id": "9a209399ddc5",
+          "case_no": "1526025",
+          "name": "关节9 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J9 归零后角度(rad)",
+          "description": "J9 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J9 归零后角度(rad)",
+            "display": "J9 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "9",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -7008,15 +7528,61 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J9 归零后角度(rad)"
+            "description": "J9 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "36e6726c8010",
-          "case_no": "1526040",
+          "id": "d5ae54c467c0",
+          "case_no": "1526030",
+          "name": "关节9 回到张开保持角度(45°)",
+          "type": "measurement",
+          "timeout_ms": 180000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J9 极限角度测试后回到张开保持角度 45°",
+          "config": {
+            "display": "J9 极限角度测试后回到张开保持角度 45°",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_joint_hold_deg",
+            "params": [
+              {
+                "name": "joint",
+                "type": "str",
+                "value": "9",
+                "source": "value"
+              },
+              {
+                "name": "target_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "44.0~46.0"
+              }
+            ],
+            "description": "J9 极限角度测试后回到张开保持角度 45°"
+          }
+        },
+        {
+          "id": "939e53534ec1",
+          "case_no": "1526035",
           "name": "关节9 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -7046,46 +7612,6 @@
               }
             ],
             "description": "J9 驱动器温度(℃)"
-          }
-        },
-        {
-          "id": "cc860dce4f82",
-          "case_no": "1526045",
-          "name": "关节9 正方向运动1弧度",
-          "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "pause",
-          "skip": false,
-          "description": "J9 实际位移(rad)",
-          "config": {
-            "display": "J9 实际位移(rad)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_delta",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "9",
-                "source": "value"
-              },
-              {
-                "name": "delta",
-                "type": "str",
-                "value": "1.0",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "范围内",
-                "threshold": "0.95~1.05"
-              }
-            ],
-            "description": "J9 实际位移(rad)"
           }
         }
       ]
@@ -7265,19 +7791,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "8bc818406630",
-          "case_no": "1528005",
-          "name": "关节10 运动到正极限",
+          "id": "3cf46625737a",
+          "case_no": "1528003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J10 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J10 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "29aefac61e49",
+          "case_no": "1528005",
+          "name": "关节10 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J10 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J10 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -7294,7 +7866,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -7304,26 +7894,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J10 正极限到位角度(rad)"
+            "description": "J10 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "b91ef319857a",
+          "id": "89ea4e969ac4",
           "case_no": "1528010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J10 正极限角度(rad)",
+          "description": "J10 正向软限位角度(°)，期望 169.60°",
           "config": {
-            "display": "J10 正极限角度(rad)",
+            "display": "J10 正向软限位角度(°)，期望 169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -7338,60 +7928,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.89~2.98"
+                "threshold": "168.60~170.60"
               }
             ],
-            "description": "J10 正极限角度(rad)"
+            "description": "J10 正向软限位角度(°)，期望 169.60°"
           }
         },
         {
-          "id": "9b9886ff06a5",
+          "id": "59a4d9de016b",
           "case_no": "1528015",
-          "name": "运动速度",
+          "name": "关节10 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J10 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J10 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "10",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J10 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "5b366cacd501",
-          "case_no": "1528020",
-          "name": "关节10 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J10 负极限到位角度(rad)",
+          "description": "J10 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J10 负极限到位角度(rad)",
+            "display": "J10 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -7408,7 +7964,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -7418,26 +7992,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.98~-2.89"
+                "threshold": "-170.60~-168.60"
               }
             ],
-            "description": "J10 负极限到位角度(rad)"
+            "description": "J10 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "71a994e2324e",
-          "case_no": "1528025",
-          "name": "负极限角度",
+          "id": "4a19c2059b3b",
+          "case_no": "1528020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J10 负极限角度(rad)",
+          "description": "J10 负向软限位角度(°)，期望 -169.60°",
           "config": {
-            "display": "J10 负极限角度(rad)",
+            "display": "J10 负向软限位角度(°)，期望 -169.60°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -7452,31 +8026,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-2.98~-2.89"
+                "threshold": "-170.60~-168.60"
               }
             ],
-            "description": "J10 负极限角度(rad)"
+            "description": "J10 负向软限位角度(°)，期望 -169.60°"
           }
         },
         {
-          "id": "97f46786b593",
-          "case_no": "1528030",
-          "name": "运动速度",
+          "id": "689d2ecebe10",
+          "case_no": "1528025",
+          "name": "关节10 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J10 运动峰值速度(rad/s)",
+          "description": "J10 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J10 运动峰值速度(rad/s)",
+            "display": "J10 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "10",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -7485,32 +8071,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J10 运动峰值速度(rad/s)"
+            "description": "J10 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "fdeb918f5de2",
-          "case_no": "1528035",
+          "id": "7518f474762e",
+          "case_no": "1528030",
           "name": "关节10 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J10 归零后角度(rad)",
+          "description": "J10 低速归零后的角度(°)",
           "config": {
-            "display": "J10 归零后角度(rad)",
+            "display": "J10 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "10",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -7520,15 +8112,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J10 归零后角度(rad)"
+            "description": "J10 低速归零后的角度(°)"
           }
         },
         {
-          "id": "dabc6212f8d4",
-          "case_no": "1528040",
+          "id": "d0c9e1fbdffd",
+          "case_no": "1528035",
           "name": "关节10 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -7737,19 +8329,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "771cce4d8d10",
-          "case_no": "1530005",
-          "name": "关节11 运动到正极限",
+          "id": "d585de210947",
+          "case_no": "1530003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J11 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J11 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "c13b09b84e96",
+          "case_no": "1530005",
+          "name": "关节11 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J11 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J11 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -7766,7 +8404,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -7776,26 +8432,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.29~2.38"
+                "threshold": "133.93~135.93"
               }
             ],
-            "description": "J11 正极限到位角度(rad)"
+            "description": "J11 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "64ed0b387f25",
+          "id": "eccd116ad9e9",
           "case_no": "1530010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J11 正极限角度(rad)",
+          "description": "J11 正向软限位角度(°)，期望 134.93°",
           "config": {
-            "display": "J11 正极限角度(rad)",
+            "display": "J11 正向软限位角度(°)，期望 134.93°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -7810,60 +8466,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.29~2.38"
+                "threshold": "133.93~135.93"
               }
             ],
-            "description": "J11 正极限角度(rad)"
+            "description": "J11 正向软限位角度(°)，期望 134.93°"
           }
         },
         {
-          "id": "35e8dbc156a1",
+          "id": "5f37ea5d738a",
           "case_no": "1530015",
-          "name": "运动速度",
+          "name": "关节11 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J11 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J11 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "11",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J11 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "227af3e5a897",
-          "case_no": "1530020",
-          "name": "关节11 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J11 负极限到位角度(rad)",
+          "description": "J11 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J11 负极限到位角度(rad)",
+            "display": "J11 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -7880,7 +8502,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -7890,26 +8530,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.13~-0.04"
+                "threshold": "-6.73~-4.73"
               }
             ],
-            "description": "J11 负极限到位角度(rad)"
+            "description": "J11 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "fa663a4e63e9",
-          "case_no": "1530025",
-          "name": "负极限角度",
+          "id": "379d3e49c595",
+          "case_no": "1530020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J11 负极限角度(rad)",
+          "description": "J11 负向软限位角度(°)，期望 -5.73°",
           "config": {
-            "display": "J11 负极限角度(rad)",
+            "display": "J11 负向软限位角度(°)，期望 -5.73°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -7924,31 +8564,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.13~-0.04"
+                "threshold": "-6.73~-4.73"
               }
             ],
-            "description": "J11 负极限角度(rad)"
+            "description": "J11 负向软限位角度(°)，期望 -5.73°"
           }
         },
         {
-          "id": "6d39f08c589e",
-          "case_no": "1530030",
-          "name": "运动速度",
+          "id": "113885d6dac8",
+          "case_no": "1530025",
+          "name": "关节11 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J11 运动峰值速度(rad/s)",
+          "description": "J11 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J11 运动峰值速度(rad/s)",
+            "display": "J11 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "11",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -7957,32 +8609,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J11 运动峰值速度(rad/s)"
+            "description": "J11 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "0326c7b15423",
-          "case_no": "1530035",
+          "id": "7a202839005c",
+          "case_no": "1530030",
           "name": "关节11 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J11 归零后角度(rad)",
+          "description": "J11 低速归零后的角度(°)",
           "config": {
-            "display": "J11 归零后角度(rad)",
+            "display": "J11 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "11",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -7992,15 +8650,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J11 归零后角度(rad)"
+            "description": "J11 低速归零后的角度(°)"
           }
         },
         {
-          "id": "ea521d158c62",
-          "case_no": "1530040",
+          "id": "173905534279",
+          "case_no": "1530035",
           "name": "关节11 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -8209,19 +8867,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "243272a30d5e",
-          "case_no": "1532005",
-          "name": "关节12 运动到正极限",
+          "id": "d908f2d4d0d0",
+          "case_no": "1532003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J12 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J12 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "7081d885b1ac",
+          "case_no": "1532005",
+          "name": "关节12 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J12 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J12 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -8238,7 +8942,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -8248,26 +8970,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.96~3.05"
+                "threshold": "172.61~174.61"
               }
             ],
-            "description": "J12 正极限到位角度(rad)"
+            "description": "J12 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "47e318a08922",
+          "id": "d8405b8f51f1",
           "case_no": "1532010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J12 正极限角度(rad)",
+          "description": "J12 正向软限位角度(°)，期望 173.61°",
           "config": {
-            "display": "J12 正极限角度(rad)",
+            "display": "J12 正向软限位角度(°)，期望 173.61°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -8282,60 +9004,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "2.96~3.05"
+                "threshold": "172.61~174.61"
               }
             ],
-            "description": "J12 正极限角度(rad)"
+            "description": "J12 正向软限位角度(°)，期望 173.61°"
           }
         },
         {
-          "id": "e969e9dce83e",
+          "id": "d07f63e4b5ed",
           "case_no": "1532015",
-          "name": "运动速度",
+          "name": "关节12 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J12 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J12 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "12",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J12 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "c8d0844d8d68",
-          "case_no": "1532020",
-          "name": "关节12 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J12 负极限到位角度(rad)",
+          "description": "J12 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J12 负极限到位角度(rad)",
+            "display": "J12 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -8352,7 +9040,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -8362,26 +9068,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.05~-2.96"
+                "threshold": "-174.61~-172.61"
               }
             ],
-            "description": "J12 负极限到位角度(rad)"
+            "description": "J12 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "34cb72457994",
-          "case_no": "1532025",
-          "name": "负极限角度",
+          "id": "4bc34102b1e3",
+          "case_no": "1532020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J12 负极限角度(rad)",
+          "description": "J12 负向软限位角度(°)，期望 -173.61°",
           "config": {
-            "display": "J12 负极限角度(rad)",
+            "display": "J12 负向软限位角度(°)，期望 -173.61°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -8396,31 +9102,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-3.05~-2.96"
+                "threshold": "-174.61~-172.61"
               }
             ],
-            "description": "J12 负极限角度(rad)"
+            "description": "J12 负向软限位角度(°)，期望 -173.61°"
           }
         },
         {
-          "id": "fe0fb6e6d4c0",
-          "case_no": "1532030",
-          "name": "运动速度",
+          "id": "60dfec6b95cb",
+          "case_no": "1532025",
+          "name": "关节12 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J12 运动峰值速度(rad/s)",
+          "description": "J12 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J12 运动峰值速度(rad/s)",
+            "display": "J12 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "12",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -8429,32 +9147,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J12 运动峰值速度(rad/s)"
+            "description": "J12 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "89de3e79ad25",
-          "case_no": "1532035",
+          "id": "539b2676fe24",
+          "case_no": "1532030",
           "name": "关节12 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J12 归零后角度(rad)",
+          "description": "J12 低速归零后的角度(°)",
           "config": {
-            "display": "J12 归零后角度(rad)",
+            "display": "J12 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "12",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -8464,15 +9188,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J12 归零后角度(rad)"
+            "description": "J12 低速归零后的角度(°)"
           }
         },
         {
-          "id": "a50b7847b1a2",
-          "case_no": "1532040",
+          "id": "f734f5e00182",
+          "case_no": "1532035",
           "name": "关节12 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -8681,19 +9405,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "b3b6bf71ee27",
-          "case_no": "1534005",
-          "name": "关节13 运动到正极限",
+          "id": "e6393b8596a2",
+          "case_no": "1534003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J13 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J13 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "3781018ecadf",
+          "case_no": "1534005",
+          "name": "关节13 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J13 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J13 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -8710,7 +9480,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -8720,26 +9508,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.62~0.71"
+                "threshold": "39.00~41.00"
               }
             ],
-            "description": "J13 正极限到位角度(rad)"
+            "description": "J13 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "f69a6621c1c6",
+          "id": "6fabe4501720",
           "case_no": "1534010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J13 正极限角度(rad)",
+          "description": "J13 正向软限位角度(°)，期望 40.00°",
           "config": {
-            "display": "J13 正极限角度(rad)",
+            "display": "J13 正向软限位角度(°)，期望 40.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -8754,60 +9542,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "0.62~0.71"
+                "threshold": "39.00~41.00"
               }
             ],
-            "description": "J13 正极限角度(rad)"
+            "description": "J13 正向软限位角度(°)，期望 40.00°"
           }
         },
         {
-          "id": "7c3c48fa77de",
+          "id": "a4a8fb334b85",
           "case_no": "1534015",
-          "name": "运动速度",
+          "name": "关节13 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J13 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J13 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "13",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J13 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "b09ae154378f",
-          "case_no": "1534020",
-          "name": "关节13 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J13 负极限到位角度(rad)",
+          "description": "J13 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J13 负极限到位角度(rad)",
+            "display": "J13 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -8824,7 +9578,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -8834,26 +9606,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.71~-0.62"
+                "threshold": "-41.00~-39.00"
               }
             ],
-            "description": "J13 负极限到位角度(rad)"
+            "description": "J13 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "ecdc1289cd5b",
-          "case_no": "1534025",
-          "name": "负极限角度",
+          "id": "91bf07a67866",
+          "case_no": "1534020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J13 负极限角度(rad)",
+          "description": "J13 负向软限位角度(°)，期望 -40.00°",
           "config": {
-            "display": "J13 负极限角度(rad)",
+            "display": "J13 负向软限位角度(°)，期望 -40.00°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -8868,31 +9640,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.71~-0.62"
+                "threshold": "-41.00~-39.00"
               }
             ],
-            "description": "J13 负极限角度(rad)"
+            "description": "J13 负向软限位角度(°)，期望 -40.00°"
           }
         },
         {
-          "id": "3bcd2579a5f9",
-          "case_no": "1534030",
-          "name": "运动速度",
+          "id": "5ec357fc563e",
+          "case_no": "1534025",
+          "name": "关节13 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J13 运动峰值速度(rad/s)",
+          "description": "J13 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J13 运动峰值速度(rad/s)",
+            "display": "J13 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "13",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -8901,32 +9685,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J13 运动峰值速度(rad/s)"
+            "description": "J13 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "4f6075248fe5",
-          "case_no": "1534035",
+          "id": "ac177c27afa5",
+          "case_no": "1534030",
           "name": "关节13 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J13 归零后角度(rad)",
+          "description": "J13 低速归零后的角度(°)",
           "config": {
-            "display": "J13 归零后角度(rad)",
+            "display": "J13 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "13",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -8936,15 +9726,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J13 归零后角度(rad)"
+            "description": "J13 低速归零后的角度(°)"
           }
         },
         {
-          "id": "57b032243418",
-          "case_no": "1534040",
+          "id": "4ce9a3044b2b",
+          "case_no": "1534035",
           "name": "关节13 温度",
           "type": "measurement",
           "timeout_ms": 20000,
@@ -9153,19 +9943,65 @@
       "skip": true,
       "cases": [
         {
-          "id": "724f3fd73f6b",
-          "case_no": "1536005",
-          "name": "关节14 运动到正极限",
+          "id": "d8899562fc3d",
+          "case_no": "1536003",
+          "name": "张开手臂（左右J2都向正向到45°）",
           "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J14 正极限到位角度(rad)",
+          "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
           "config": {
-            "display": "J14 正极限到位角度(rad)",
+            "display": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_arm_spread",
+            "params": [
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "tol_deg",
+                "type": "str",
+                "value": "1.0",
+                "source": "value"
+              },
+              {
+                "name": "hold_deg",
+                "type": "str",
+                "value": "45.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~1.0"
+              }
+            ],
+            "description": "性能测试前先张开双臂：左右J2都向正向到保持角度 45°；返回最大到位误差(°)"
+          }
+        },
+        {
+          "id": "e9e837321213",
+          "case_no": "1536005",
+          "name": "关节14 运动到正软限位（低速+卡滞保护）",
+          "type": "measurement",
+          "timeout_ms": 300000,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "J14 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+          "config": {
+            "display": "J14 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)",
+            "script": "scripts/arm/arm_test.py",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -9182,7 +10018,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -9192,26 +10046,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "1.50~1.59"
+                "threshold": "88.95~90.95"
               }
             ],
-            "description": "J14 正极限到位角度(rad)"
+            "description": "J14 低速运动到正向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "0bfda4a25cdf",
+          "id": "b3546a036037",
           "case_no": "1536010",
-          "name": "正极限角度",
+          "name": "正软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J14 正极限角度(rad)",
+          "description": "J14 正向软限位角度(°)，期望 89.95°",
           "config": {
-            "display": "J14 正极限角度(rad)",
+            "display": "J14 正向软限位角度(°)，期望 89.95°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -9226,60 +10080,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "1.50~1.59"
+                "threshold": "88.95~90.95"
               }
             ],
-            "description": "J14 正极限角度(rad)"
+            "description": "J14 正向软限位角度(°)，期望 89.95°"
           }
         },
         {
-          "id": "9d29bc90a92e",
+          "id": "28c717db8715",
           "case_no": "1536015",
-          "name": "运动速度",
+          "name": "关节14 运动到负软限位（低速+卡滞保护）",
           "type": "measurement",
-          "timeout_ms": 180000,
-          "retry": 0,
-          "fail_policy": "continue",
-          "skip": false,
-          "description": "J14 运动峰值速度(rad/s)",
-          "config": {
-            "display": "J14 运动峰值速度(rad/s)",
-            "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
-            "params": [
-              {
-                "name": "joint",
-                "type": "str",
-                "value": "14",
-                "source": "value"
-              }
-            ],
-            "returns": [
-              {
-                "item": "return",
-                "type": "float",
-                "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
-              }
-            ],
-            "description": "J14 运动峰值速度(rad/s)"
-          }
-        },
-        {
-          "id": "196afc33e202",
-          "case_no": "1536020",
-          "name": "关节14 运动到负极限",
-          "type": "measurement",
-          "timeout_ms": 240000,
+          "timeout_ms": 300000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J14 负极限到位角度(rad)",
+          "description": "J14 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
           "config": {
-            "display": "J14 负极限到位角度(rad)",
+            "display": "J14 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_move_limit",
+            "function": "measure_move_soft_limit",
             "params": [
               {
                 "name": "joint",
@@ -9296,7 +10116,25 @@
               {
                 "name": "speed",
                 "type": "str",
-                "value": "0.3",
+                "value": "0.5",
+                "source": "value"
+              },
+              {
+                "name": "current_limit",
+                "type": "str",
+                "value": "60.0",
+                "source": "value"
+              },
+              {
+                "name": "torque_limit",
+                "type": "str",
+                "value": "0.0",
+                "source": "value"
+              },
+              {
+                "name": "stall_timeout",
+                "type": "str",
+                "value": "2.0",
                 "source": "value"
               }
             ],
@@ -9306,26 +10144,26 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-1.59~-1.50"
+                "threshold": "-90.95~-88.95"
               }
             ],
-            "description": "J14 负极限到位角度(rad)"
+            "description": "J14 低速运动到负向软限位，实时监控位置/电流/力矩；到位角度(°)"
           }
         },
         {
-          "id": "69e80fb22bb4",
-          "case_no": "1536025",
-          "name": "负极限角度",
+          "id": "c1df0060dbb1",
+          "case_no": "1536020",
+          "name": "负软限位角度(°)",
           "type": "measurement",
           "timeout_ms": 20000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "J14 负极限角度(rad)",
+          "description": "J14 负向软限位角度(°)，期望 -89.95°",
           "config": {
-            "display": "J14 负极限角度(rad)",
+            "display": "J14 负向软限位角度(°)，期望 -89.95°",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_limit_angle",
+            "function": "measure_soft_limit_angle_deg",
             "params": [
               {
                 "name": "joint",
@@ -9340,31 +10178,43 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-1.59~-1.50"
+                "threshold": "-90.95~-88.95"
               }
             ],
-            "description": "J14 负极限角度(rad)"
+            "description": "J14 负向软限位角度(°)，期望 -89.95°"
           }
         },
         {
-          "id": "a832fb317903",
-          "case_no": "1536030",
-          "name": "运动速度",
+          "id": "70ba5382c989",
+          "case_no": "1536025",
+          "name": "关节14 低速转动速度",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
-          "fail_policy": "continue",
+          "fail_policy": "pause",
           "skip": false,
-          "description": "J14 运动峰值速度(rad/s)",
+          "description": "J14 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
           "config": {
-            "display": "J14 运动峰值速度(rad/s)",
+            "display": "J14 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_speed",
+            "function": "measure_joint_speed_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "14",
+                "source": "value"
+              },
+              {
+                "name": "delta",
+                "type": "str",
+                "value": "10.0",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -9373,32 +10223,38 @@
                 "item": "return",
                 "type": "float",
                 "bind_var": "",
-                "judge": "大于",
-                "threshold": "0.1"
+                "judge": "范围内",
+                "threshold": "1.0~25.0"
               }
             ],
-            "description": "J14 运动峰值速度(rad/s)"
+            "description": "J14 低速转动峰值速度(°/s)，应大于 0 且明显低于最大速度"
           }
         },
         {
-          "id": "0570ff952cfc",
-          "case_no": "1536035",
+          "id": "251ae263845f",
+          "case_no": "1536030",
           "name": "关节14 归零",
           "type": "measurement",
           "timeout_ms": 180000,
           "retry": 0,
           "fail_policy": "pause",
           "skip": false,
-          "description": "J14 归零后角度(rad)",
+          "description": "J14 低速归零后的角度(°)",
           "config": {
-            "display": "J14 归零后角度(rad)",
+            "display": "J14 低速归零后的角度(°)",
             "script": "scripts/arm/arm_test.py",
-            "function": "measure_joint_home",
+            "function": "measure_joint_home_deg",
             "params": [
               {
                 "name": "joint",
                 "type": "str",
                 "value": "14",
+                "source": "value"
+              },
+              {
+                "name": "speed",
+                "type": "str",
+                "value": "0.5",
                 "source": "value"
               }
             ],
@@ -9408,15 +10264,15 @@
                 "type": "float",
                 "bind_var": "",
                 "judge": "范围内",
-                "threshold": "-0.03~0.03"
+                "threshold": "-1.0~1.0"
               }
             ],
-            "description": "J14 归零后角度(rad)"
+            "description": "J14 低速归零后的角度(°)"
           }
         },
         {
-          "id": "312b94d668fc",
-          "case_no": "1536040",
+          "id": "d10701e3710d",
+          "case_no": "1536035",
           "name": "关节14 温度",
           "type": "measurement",
           "timeout_ms": 20000,

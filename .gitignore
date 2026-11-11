@@ -23,6 +23,11 @@ data/logs/
 data/reports/
 data/pending_uploads/
 data/ext_packages/
+data/endurance_gui/
+outputs/
+
+# Plan backups
+*.plan.bak-*
 
 # OS / editor
 .DS_Store

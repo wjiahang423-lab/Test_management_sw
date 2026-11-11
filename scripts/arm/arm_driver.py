@@ -86,11 +86,22 @@ _FALLBACK = {
                "arms": {"left": {"start": 1, "slave_start": 1},
                         "right": {"start": 8, "slave_start": 8}},
                "limits": [{"joint": j, "low": lo, "high": hi} for j, (lo, hi) in {
-                   1: (-3.04, 3.04), 2: (0.02, 2.95), 3: (-2.95, 2.95),
-                   4: (-2.345, 0.09), 5: (-3.02, 3.02), 6: (-0.68, 0.68),
-                   7: (-1.56, 1.56), 8: (-3.04, 3.04), 9: (0.02, 2.95),
-                   10: (-2.95, 2.95), 11: (-0.09, 2.345), 12: (-3.02, 3.02),
-                   13: (-0.68, 0.68), 14: (-1.56, 1.56)}.items()]},
+                   1: (-3.05, 3.05), 2: (0.0, 2.96),
+                   3: (-2.96, 2.96), 4: (-2.355, 0.1),
+                   5: (-3.03, 3.03), 6: (-0.698132, 0.698132),
+                   7: (-1.57, 1.57), 8: (-3.05, 3.05),
+                   9: (0.0, 2.96), 10: (-2.96, 2.96),
+                   11: (-0.1, 2.355), 12: (-3.03, 3.03),
+                   13: (-0.698132, 0.698132), 14: (-1.57, 1.57)}.items()],
+               "soft_limits": {
+                   "left": [[-3.05, 3.05], [0.0, 2.96],
+                            [-2.96, 2.96], [-2.355, 0.1],
+                            [-3.03, 3.03], [-0.698132, 0.698132],
+                            [-1.57, 1.57]],
+                   "right": [[-3.05, 3.05], [0.0, 2.96],
+                             [-2.96, 2.96], [-0.1, 2.355],
+                             [-3.03, 3.03], [-0.698132, 0.698132],
+                             [-1.57, 1.57]]}}, 
     "sdo": {"status_word": {"index": 0x6041, "type": "uint16"},
             "error_code": {"index": 0x603F, "type": "uint16"},
             "position_raw": {"index": 0x6064, "type": "int32"},
@@ -147,6 +158,41 @@ SDO = INTERFACE["sdo"]
 TOOLS = INTERFACE["tools"]
 THRESHOLDS = INTERFACE.get("thresholds") or {}
 JOG = INTERFACE.get("jog") or {}
+
+
+def _operation_config_paths():
+    """config/robot_commands.yaml 的候选位置（源码 / PyInstaller）。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(os.path.dirname(here))
+    paths = [os.path.join(root, "config", "robot_commands.yaml")]
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", "")
+        if meipass:
+            paths.insert(0, os.path.join(meipass, "config",
+                                         "robot_commands.yaml"))
+        paths.insert(
+            0, os.path.join(os.path.dirname(os.path.abspath(sys.executable)),
+                            "config", "robot_commands.yaml"))
+    return paths
+
+
+def _load_operation_commands():
+    """主站启动、伺服使能、运控启动命令的统一覆盖配置。"""
+    for path in _operation_config_paths():
+        try:
+            with open(path, "r", encoding="utf-8") as fp:
+                data = yaml.safe_load(fp)
+        except FileNotFoundError:
+            continue
+        except Exception as exc:  # noqa: BLE001
+            print("[arm_driver] robot_commands.yaml 解析失败(%s)：%s"
+                  % (path, exc))
+            continue
+        return data if isinstance(data, dict) else {}
+    return {}
+
+
+OPERATION_COMMANDS = _load_operation_commands()
 
 
 def _enable_slaves():
@@ -315,6 +361,18 @@ JOINT_LIMITS = {}
 for _item in JOINTS.get("limits", []):
     JOINT_LIMITS[int(_item["joint"])] = (float(_item["low"]), float(_item["high"]))
 
+# 软限位：优先读 joints.soft_limits（左/右臂 7 轴），否则与 JOINT_LIMITS 相同。
+SOFT_LIMITS = dict(JOINT_LIMITS)
+_soft_raw = JOINTS.get("soft_limits")
+if isinstance(_soft_raw, dict):
+    for _arm, _values in _soft_raw.items():
+        _start = 1 if str(_arm).lower().startswith("l") else ARM_JOINTS + 1
+        for _i, _pair in enumerate(_values or []):
+            try:
+                SOFT_LIMITS[_start + _i] = (float(_pair[0]), float(_pair[1]))
+            except Exception:
+                pass
+
 ACTION = ROS.get("action", "/zioneer/mc/action")
 ACTION_TYPE = ROS.get("action_type", "mc_task_msgs/action/ArmTask")
 MASK_LEFT = int((ROS.get("arm_mask") or {}).get("left", 8))
@@ -351,6 +409,19 @@ def joint_slave(joint: int) -> int:
     arm = joint_arm(j)
     cfg = _ARMS.get(arm, {})
     return j + int(cfg.get("slave_start", 1)) - int(cfg.get("start", 1))
+
+
+def joint_slave_sdo(joint: int) -> int:
+    """关节序号 -> `ethercat upload -p` 的物理从站位置。
+
+    链首有 2 个 FCE1100，手臂 ROKAE 实际在物理位置 2..15（见
+    jog.enable_check_slaves），而 `joint_slave()` 返回的是 cia402_tools
+    使用的逻辑电机号 1..14，两者不能混用。
+    """
+    j = int(joint)
+    if 1 <= j <= len(ENABLE_SLAVES):
+        return int(ENABLE_SLAVES[j - 1])
+    return joint_slave(j) + 1
 
 
 def joint_index(joint: int) -> int:
@@ -525,7 +596,7 @@ class ArmDriver(object):
         设备输出形如 `0x121d 4637`（十六进制 十进制），取十进制；
         负数（int16/int32）直接是带符号十进制。
         """
-        slave = joint_slave(joint)
+        slave = joint_slave_sdo(joint)
         cmd = "ethercat upload -p %d -t %s 0x%04X %d" % (slave, dtype, int(index), int(sub))
         rc, out, err = self.sudo(cmd, timeout=timeout)
         text = (out + "\n" + err).strip()
@@ -554,7 +625,7 @@ class ArmDriver(object):
             dtype=spec.get("type", "uint16")))
 
     def sdo_str(self, joint: int, index: int, sub: int = 0, timeout: float = 12.0) -> str:
-        slave = joint_slave(joint)
+        slave = joint_slave_sdo(joint)
         rc, out, err = self.sudo("ethercat upload -p %d -t string 0x%04X %d" % (slave, int(index), int(sub)),
                                  timeout=timeout)
         text = (out.strip() or err.strip())
@@ -758,10 +829,17 @@ class ArmDriver(object):
         m = re.search(r"task_state:\s*\n\s*state:\s*(-?\d+)", text)
         if m:
             status["task_state"] = int(m.group(1))
-        for key in ("estop_active", "safety_door_open", "obstacle_stop"):
+        fields = ROS.get("status_fields") or {}
+        for status_key, default in (("estop_active", "estop_active"),
+                                    ("safety_door_open", "safety_door_open"),
+                                    ("obstacle_stop", "obstacle_stop")):
+            key = fields.get(
+                {"estop_active": "estop",
+                 "safety_door_open": "safety_door",
+                 "obstacle_stop": "obstacle"}[status_key], default)
             m = re.search(r"^\s*%s:\s*(true|false)" % key, text, re.M)
             if m:
-                status[key] = (m.group(1) == "true")
+                status[status_key] = (m.group(1) == "true")
         cur = None
         for line in text.splitlines():
             s = line.strip()
@@ -1428,8 +1506,10 @@ class ArmDriver(object):
         self._wait_slaves_op()
         self._ensure_servo_config()
 
-        servo = MOTION.get("servo_command",
-                           "ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node")
+        op_motion = OPERATION_COMMANDS.get("motion") or {}
+        servo = (op_motion.get("servo_command") or
+                 MOTION.get("servo_command",
+                            "ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node"))
         servo_settle = float(MOTION.get("servo_settle_s", 5.0))
         for attempt in (1, 2):
             self._start_background("servo", self._motion_env(servo))
@@ -1456,14 +1536,17 @@ class ArmDriver(object):
         # 再拉起 controller/robot_app，避免 robot_app 5s 组件等待超时。
         self._wait_joint_states()
 
-        controller = MOTION.get("controller_command", "python3 hw_controller_manager.py")
+        controller = (op_motion.get("controller_command") or
+                      MOTION.get("controller_command",
+                                 "python3 hw_controller_manager.py"))
         controller_dir = MOTION.get("controller_dir",
                                     "~/mc/install/servo2plan/lib/servo2plan")
         self._start_background("controller",
                                self._motion_env(controller, cwd=controller_dir))
         time.sleep(float(MOTION.get("controller_settle_s", 3.0)))
 
-        app = MOTION.get("app_command", "ros2 run mc_task_manager robot_app")
+        app = (op_motion.get("app_command") or
+               MOTION.get("app_command", "ros2 run mc_task_manager robot_app"))
         self._start_background("robot_app",
                                self._motion_env(app, env=MOTION.get("app_env") or {}))
         self._wait_ready("robot_app",

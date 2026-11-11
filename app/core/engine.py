@@ -219,10 +219,20 @@ class EngineWorker(QThread):
         if self._logger is not None:
             self._logger.info(msg)
 
+    @staticmethod
+    def _is_master_log(msg):
+        text = str(msg or "")
+        return ("[主站" in text) or ("[主站/预检]" in text)
+
     def _route_script_log(self, msg):
-        """Route script test_api.log() output to the run log file AND GUI."""
+        """Route script test_api.log() output to the run log file AND GUI.
+
+        主站启动的日志只写入运行日志文件，不在执行页面刷屏。
+        """
         if self._logger is not None:
             self._logger.info(msg)
+        if self._is_master_log(msg):
+            return
         cb = self._log_script_cb
         if cb is not None:
             try:

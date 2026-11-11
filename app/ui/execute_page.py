@@ -196,10 +196,12 @@ class ExecutePage:
         self.ui.treeWidget_steps.setColumnWidth(1, 300)
         header = self.ui.treeWidget_steps.header()
         header.setStretchLastSection(False)
-        for col, width in ((0, 140), (2, 100), (3, 100)):
+        for col, width in ((0, 140), (2, 90), (3, 80)):
             self.ui.treeWidget_steps.setColumnWidth(col, width)
             header.setSectionResizeMode(col, QHeaderView.Fixed)
         header.setSectionResizeMode(1, QHeaderView.Stretch)  # 测试项名称列自适应拉伸
+        self.ui.treeWidget_steps.setColumnWidth(4, 320)
+        header.setSectionResizeMode(4, QHeaderView.Stretch)  # 数据/判定列自适应拉伸
         self.ui.treeWidget_steps.setIndentation(26)  # 用例相对序列的缩进
         self._steps_delegate = GridLineDelegate("#d5d8dc", self.ui.treeWidget_steps)
         self.ui.treeWidget_steps.setItemDelegate(self._steps_delegate)
@@ -523,11 +525,11 @@ class ExecutePage:
             block_number = str(getattr(seq, "block_number", "") or "")
             seq_item = QTreeWidgetItem([block_number,
                                         "{}{}（{} 用例）".format(seq.name, skip_tag, len(seq.cases)),
-                                        "待执行", "0.0s"])
+                                        "待执行", "0.0s", ""])
             seq_item.setExpanded(si == 1)
             font = seq_item.font(0)
             font.setBold(True)
-            for c in range(4):
+            for c in range(5):
                 seq_item.setFont(c, font)
                 seq_item.setBackground(c, QColor("#e7eef8"))
             seq_item.setForeground(1, QColor("#1f4e79"))
@@ -541,9 +543,10 @@ class ExecutePage:
                     "　　" + case.name,
                     "待执行",
                     "0.0s",
+                    "",
                 ])
                 bg = QColor("#ffffff") if ci % 2 == 0 else QColor("#f5f9fd")
-                for c in range(4):
+                for c in range(5):
                     case_item.setBackground(c, bg)
                 seq_item.addChild(case_item)
                 self._case_items[case.id] = case_item
@@ -651,6 +654,14 @@ class ExecutePage:
         item.setText(2, state)
         item.setForeground(2, QColor(color))
         item.setText(3, "{:.2f}s".format(elapsed))
+        detail_text = "" if detail is None else str(detail)
+        if detail_text:
+            item.setText(4, detail_text)
+            item.setToolTip(4, detail_text)
+            if state in (CASE_STATE_FAIL, CASE_STATE_TIMEOUT):
+                item.setForeground(4, QColor("#c0392b"))
+            elif state == CASE_STATE_PASS:
+                item.setForeground(4, QColor("#1e8449"))
         seq_item = self._seq_items.get(case_id)
         if seq_item:
             seq_item.setExpanded(True)  # 运行到该序列时自动展开，方便现场看进度
@@ -673,10 +684,12 @@ class ExecutePage:
             pass
         for i, s in enumerate(sessions, 1):
             state = "PASS" if s["passed"] else "FAIL"
-            sub = QTreeWidgetItem(["", "  #{} {}".format(i, s.get("name", "")), state, ""])
+            detail_text = str(s.get("detail", "") or "")
+            sub = QTreeWidgetItem(["", "  #{} {}".format(i, s.get("name", "")), state, "", detail_text])
             sub.setText(2, state)
             sub.setForeground(2, Qt.green if s["passed"] else Qt.red)
-            sub.setToolTip(2, str(s.get("detail", "")))
+            sub.setToolTip(2, detail_text)
+            sub.setToolTip(4, detail_text)
             item.addChild(sub)
         item.setExpanded(True)
 

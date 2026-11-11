@@ -17,9 +17,10 @@ import paramiko
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    from arm_driver import INTERFACE
+    from arm_driver import INTERFACE, OPERATION_COMMANDS
 except Exception:
     INTERFACE = {}
+    OPERATION_COMMANDS = {}
 
 try:
     import test_api
@@ -66,9 +67,14 @@ def _load_master_config():
     raw = raw if isinstance(raw, dict) else {}
     config = dict(_DEFAULT_MASTER)
     config.update(raw)
+    overrides = (OPERATION_COMMANDS.get("master")
+                 if isinstance(OPERATION_COMMANDS, dict) else None)
+    if isinstance(overrides, dict):
+        config.update(overrides)
     for key in ("password_keywords", "error_keywords"):
-        if isinstance(raw.get(key), list):
-            config[key] = list(raw[key])
+        source = overrides if isinstance(overrides, dict) else raw
+        if isinstance(source.get(key), list):
+            config[key] = list(source[key])
     return config
 
 
@@ -132,6 +138,7 @@ class _MasterSession(object):
         self.client = client
         self.shell = shell
         self._running = True
+        # 发送启动命令并等待 zioneer_etherkit 进程就绪
         command = Template(str(self.config.get("command", ""))).safe_substitute(self.config)
         _log("[主站/预检] 下发命令：{}".format(command))
         shell.send((command + "\n").encode("utf-8"))
@@ -200,7 +207,8 @@ class _MasterSession(object):
                 self._output.append(text)
                 if len(self._output) > 200:
                     del self._output[:-200]
-            _log(text.replace(str(self.config.get("sudo_password", "")), "***").rstrip())
+            # 主站原始输出（系统 banner / 预检打印）只保留在内部缓冲，
+            # 不再写执行页面日志；失败时会在异常信息里带出关键片段。
         return text
 
     def _process_alive(self):

@@ -24,12 +24,20 @@ import sys
 import time
 
 SCRIPT = "scripts/arm/arm_test.py"
+# 与 scripts/arm/arm_interface.yaml 的软限位一致（来源：jiyi1.urdf，J4 左右镜像）
 JOINT_LIMITS = {
-    1: (-3.04, 3.04), 2: (0.02, 2.95), 3: (-2.95, 2.95), 4: (-2.345, 0.09),
-    5: (-3.02, 3.02), 6: (-0.68, 0.68), 7: (-1.56, 1.56),
-    8: (-3.04, 3.04), 9: (0.02, 2.95), 10: (-2.95, 2.95), 11: (-0.09, 2.345),
-    12: (-3.02, 3.02), 13: (-0.68, 0.68), 14: (-1.56, 1.56),
+    1: (-3.05, 3.05), 2: (0.0, 2.96),
+    3: (-2.96, 2.96), 4: (-2.355, 0.1),
+    5: (-3.03, 3.03), 6: (-0.698132, 0.698132),
+    7: (-1.57, 1.57), 8: (-3.05, 3.05),
+    9: (0.0, 2.96), 10: (-2.96, 2.96),
+    11: (-0.1, 2.355), 12: (-3.03, 3.03),
+    13: (-0.698132, 0.698132), 14: (-1.57, 1.57),
 }
+LOW_SPEED = 0.5
+SPREAD_SPEED = 0.5
+LIMIT_TOL_DEG = 1.0
+HOLD_DEG = 45.0
 
 READ_TIMEOUT = 20000
 MOVE_TIMEOUT = 180000
@@ -134,48 +142,74 @@ def map_case(seq, case):
                 [r("str")], READ_TIMEOUT, "continue",
                 "J%d 硬件版本 0x1009（字符串）" % j)
 
-    if m and "运动到正极限" in name:
+    if "张开手臂" in name:
+        return ("measure_arm_spread",
+                [p("speed", SPREAD_SPEED), p("tol_deg", 1.0), p("hold_deg", HOLD_DEG)],
+                [r("float", "范围内", "0~1.0")],
+                LIMIT_TIMEOUT, "pause",
+                "性能测试前张开手臂：左右J2都向正向到保持角度 %.0f°；最大到位误差(°)"
+                % HOLD_DEG)
+
+    if "回到张开保持角度" in name or "保持角度" in name:
+        j = int(re.search(r"关节(\d+)", name).group(1))
+        return ("measure_joint_hold_deg",
+                [p("joint", j), p("target_deg", HOLD_DEG), p("speed", LOW_SPEED)],
+                [r("float", "范围内", "%.1f~%.1f" % (HOLD_DEG - 1.0, HOLD_DEG + 1.0))],
+                180000, "pause", "J%d 极限测试后回到张开保持角度 %.0f°" % (j, HOLD_DEG))
+
+    if m and ("运动到正软限位" in name or "运动到正极限" in name):
         j = int(m.group(1))
-        hi = JOINT_LIMITS[j][1]
-        speed = 1.0 if "最大速度" in name else 0.3
-        return ("measure_move_limit",
-                [p("joint", j), p("direction", "pos"), p("speed", speed)],
-                [r("float", "范围内", "%.2f~%.2f" % (hi - 0.06, hi + 0.03))],
-                LIMIT_TIMEOUT, "pause", "J%d 正极限到位角度(rad)" % j)
+        import math
+        hi = math.degrees(JOINT_LIMITS[j][1])
+        return ("measure_move_soft_limit",
+                [p("joint", j), p("direction", "pos"), p("speed", LOW_SPEED),
+                 p("current_limit", 60.0), p("torque_limit", 0.0),
+                 p("stall_timeout", 2.0), p("stop_within_deg", LIMIT_TOL_DEG * 0.8)],
+                [r("float", "范围内", "%.2f~%.2f" % (hi - LIMIT_TOL_DEG, hi + LIMIT_TOL_DEG))],
+                LIMIT_TIMEOUT, "pause",
+                "J%d 低速运动到正向软限位，实时监控；到位角度(°)" % j)
 
-    if m and "运动到负极限" in name:
+    if m and ("运动到负软限位" in name or "运动到负极限" in name):
         j = int(m.group(1))
-        lo = JOINT_LIMITS[j][0]
-        return ("measure_move_limit",
-                [p("joint", j), p("direction", "neg"), p("speed", 0.3)],
-                [r("float", "范围内", "%.2f~%.2f" % (lo - 0.03, lo + 0.06))],
-                LIMIT_TIMEOUT, "pause", "J%d 负极限到位角度(rad)" % j)
+        import math
+        lo = math.degrees(JOINT_LIMITS[j][0])
+        return ("measure_move_soft_limit",
+                [p("joint", j), p("direction", "neg"), p("speed", LOW_SPEED),
+                 p("current_limit", 60.0), p("torque_limit", 0.0),
+                 p("stall_timeout", 2.0), p("stop_within_deg", LIMIT_TOL_DEG * 0.8)],
+                [r("float", "范围内", "%.2f~%.2f" % (lo - LIMIT_TOL_DEG, lo + LIMIT_TOL_DEG))],
+                LIMIT_TIMEOUT, "pause",
+                "J%d 低速运动到负向软限位，实时监控；到位角度(°)" % j)
 
-    if name == "正极限角度":
-        j = joint_of_seq(block, 15100)
-        hi = JOINT_LIMITS[j][1]
-        return ("measure_limit_angle", [p("joint", j)],
-                [r("float", "范围内", "%.2f~%.2f" % (hi - 0.06, hi + 0.03))],
-                READ_TIMEOUT, "continue", "J%d 正极限角度(rad)" % j)
+    if "正软限位角度" in name or name == "正极限角度":
+        j = joint_of_seq(block, 15100) if name == "正极限角度" else int(re.search(r"关节(\d+)", seq_name).group(1))
+        import math
+        hi = math.degrees(JOINT_LIMITS[j][1])
+        return ("measure_soft_limit_angle_deg", [p("joint", j)],
+                [r("float", "范围内", "%.2f~%.2f" % (hi - LIMIT_TOL_DEG, hi + LIMIT_TOL_DEG))],
+                READ_TIMEOUT, "continue", "J%d 正软限位角度(°)" % j)
 
-    if name == "负极限角度":
-        j = joint_of_seq(block, 15100)
-        lo = JOINT_LIMITS[j][0]
-        return ("measure_limit_angle", [p("joint", j)],
-                [r("float", "范围内", "%.2f~%.2f" % (lo - 0.03, lo + 0.06))],
-                READ_TIMEOUT, "continue", "J%d 负极限角度(rad)" % j)
+    if "负软限位角度" in name or name == "负极限角度":
+        j = joint_of_seq(block, 15100) if name == "负极限角度" else int(re.search(r"关节(\d+)", seq_name).group(1))
+        import math
+        lo = math.degrees(JOINT_LIMITS[j][0])
+        return ("measure_soft_limit_angle_deg", [p("joint", j)],
+                [r("float", "范围内", "%.2f~%.2f" % (lo - LIMIT_TOL_DEG, lo + LIMIT_TOL_DEG))],
+                READ_TIMEOUT, "continue", "J%d 负软限位角度(°)" % j)
 
-    if name == "运动速度":
-        j = joint_of_seq(block, 15100)
-        return ("measure_joint_speed", [p("joint", j)],
-                [r("float", "大于", 0.10)],
-                180000, "continue", "J%d 运动峰值速度(rad/s)" % j)
+    if name == "运动速度" or "低速转动速度" in name:
+        j = int(re.search(r"关节(\d+)", name).group(1)) if "关节" in name else joint_of_seq(block, 15100)
+        return ("measure_joint_speed_deg",
+                [p("joint", j), p("delta", 10.0), p("speed", LOW_SPEED)],
+                [r("float", "范围内", "1.0~25.0")],
+                180000, "continue", "J%d 低速转动峰值速度(°/s)" % j)
 
     if m and "归零" in name:
         j = int(m.group(1))
-        return ("measure_joint_home", [p("joint", j)],
-                [r("float", "范围内", "-0.03~0.03")],
-                MOVE_TIMEOUT, "pause", "J%d 归零后角度(rad)" % j)
+        return ("measure_joint_home_deg",
+                [p("joint", j), p("speed", LOW_SPEED)],
+                [r("float", "范围内", "-1.0~1.0")],
+                MOVE_TIMEOUT, "pause", "J%d 归零后角度(°)" % j)
 
     if m and "温度" in name:
         j = int(m.group(1))

@@ -1,0 +1,2924 @@
+{
+  "name": "商服底盘检测",
+  "description": "按商服底盘分装线检测导入表分组，保留原始检测编号、方法、标准与前提。首步扫码记录 SN。Wafflemaker 与高配底盘共用接口，已对应的字段逐项读取并在 Measurement 返回值中配置判定和阈值。需要现场操作或缺少已核实返回字段的环节由操作员确认。蓝牙和 Wi-Fi 节点预留项默认跳过。",
+  "variables": {
+    "wafflemaker_ip": {
+      "type": "str",
+      "value": "192.168.88.40",
+      "description": "Wafflemaker 板端 IP"
+    },
+    "wafflemaker_port": {
+      "type": "int",
+      "value": 12346,
+      "description": "Wafflemaker HTTP 服务端口"
+    },
+    "chassis_ssh_user": {
+      "type": "str",
+      "value": "zioneer",
+      "description": "板端文件检查使用的 SSH 用户"
+    },
+    "chassis_ssh_port": {
+      "type": "int",
+      "value": 22,
+      "description": "板端 SSH/SFTP 服务端口"
+    },
+    "chassis_mobile_interface": {
+      "type": "str",
+      "value": "wwan0",
+      "description": "物联网卡检测的网卡名；填写 Wafflemaker“板端网络接口信息”中“网卡”列的值"
+    },
+    "chassis_wifi_interface": {
+      "type": "str",
+      "value": "wlusb0",
+      "description": "Wi-Fi 检测的网卡名；填写 Wafflemaker“板端网络接口信息”中“网卡”列的值，当前商服底盘实测为 wlusb0"
+    },
+    "chassis_eth_interface": {
+      "type": "str",
+      "value": "eth0",
+      "description": "ETH 检测的网卡名；填写 Wafflemaker“板端网络接口信息”中“网卡”列的值，可按接线改为 eth1"
+    },
+    "chassis_lidar_device": {
+      "type": "str",
+      "value": "robosense_lidar_sensor",
+      "description": "点云采集使用的 Wafflemaker 雷达设备标识；当前底盘实测为 robosense_lidar_sensor"
+    },
+    "chassis_imu_device": {
+      "type": "str",
+      "value": "robosense_lidar_sensor",
+      "description": "IMU 检测使用的 Wafflemaker 设备标识；当前底盘实测 robosense_lidar_sensor 的 imu#0 为被测通道"
+    },
+    "column_ethercat_interface": {
+      "type": "str",
+      "value": "eno0",
+      "description": "测试上位机直连 GSD600 立柱驱动器的 EtherCAT 专用网口。"
+    },
+    "column_ethercat_station": {
+      "type": "dict",
+      "value": {
+        "commissioned": true,
+        "bench_test_without_limits": false,
+        "max_speed": 436920,
+        "limit_speed": 131076,
+        "lower_limit_speed": 436920,
+        "raw_speed_per_rpm": 2184.6,
+        "velocity_deadband": 10,
+        "position_jitter_counts": 15,
+        "bench_position_jitter_counts": 3,
+        "up_sign": 1,
+        "upper_bit": 1,
+        "upper_active_high": true,
+        "lower_bit": 0,
+        "lower_active_high": true
+      },
+      "description": "当前为装机检测状态，必须保持 bench_test_without_limits=false；仅拆机空载且未接限位时，才可临时使用 bench_test_without_limits，且仅开放 1490005 双向试转，目标速度 0x60FF 原始值上限为 1。装回立柱前关闭 bench_test_without_limits 和 commissioned，并核实接线、实体急停、断联停车和抱闸。界面目标转速单位为 rpm，普通功能检测默认 20 rpm、上限 200 rpm；上限位检测默认 20 rpm、上限 60 rpm，下限位检测默认 20 rpm、上限 200 rpm；按现场实测 raw_speed_per_rpm=2184.6 换算，1 rpm→0x60FF=2185，20 rpm→43692，60 rpm→131076，200 rpm→436920。max_speed=436920（200 rpm）是普通功能检测上限，limit_speed=131076（60 rpm）是上限位检测上限，lower_limit_speed=436920（200 rpm）是下限位检测上限；三者仍是内部 0x60FF 原始值，不得直接把 rpm 数值写入这些字段。装机检测要求驱动器 Pn603=0 并重新上电使其生效。驱动器限位极性保持出厂配置，不在检测程序中修改 Pn 参数。按手册 §5.5.2，0x60FD bit 1 为 LSP，bit 0 为 LSN。现场实测上下限位传感器触发时输出低电平，经驱动器现有配置映射后对应 0x60FD 位为高电平，因此 upper_active_high、lower_active_high 均填 true；移动位置复核中间位置为 0、触发对应限位后该位变为 1。现场已确认正方向上升、负方向下降，up_sign=1。按 §11.15，模式 3 使用 0x60FF 目标速度、0x607F 最大轮廓速度。松开点动时下发 Halt（6040h bit 8）并置零目标速度，等待 Halt 零速反馈（6041h bit 10）和位置连续稳定 0.2 秒。当前常规位置容差 position_jitter_counts=15，用于静止判定、方向确认和反向保护；bench_position_jitter_counts 是拆机空载静止容差，单位均为 0x6064 计数。"
+    }
+  },
+  "settings": {
+    "storage_mode": "local",
+    "batch": "D-test001",
+    "log_dir": "",
+    "report_dir": "",
+    "continuous": false,
+    "remote_storage_enabled": false,
+    "remote_storage_url": "",
+    "remote_storage_content": "both",
+    "remote_storage_strategy": "always",
+    "json_upload_enabled": false,
+    "json_upload_url": "http://10.5.66.77/prod-api/eol_api/det/upload",
+    "json_upload_key": "",
+    "line_id": "103",
+    "station_id": "1",
+    "series_id": "2",
+    "is_final": false,
+    "server_username": "root",
+    "server_password": "root",
+    "mes_server": "",
+    "mes_interface": "",
+    "mes_template": "",
+    "remote_file_server": "",
+    "remote_db_ip": "",
+    "remote_db_table": "",
+    "login_url": "",
+    "login_username": "",
+    "login_password": "",
+    "token_header": "Authorization",
+    "token_prefix": "Bearer "
+  },
+  "sequences": [
+    {
+      "id": "5fe1da69bee1",
+      "name": "产品追溯",
+      "block_number": "SN",
+      "skip": false,
+      "cases": [
+        {
+          "id": "485226c3aa60",
+          "case_no": "SN",
+          "name": "扫码读取产品 SN",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "测试开始前扫描产品 SN；扫码成功后记录到执行页面和测试报告。",
+          "config": {
+            "display": "扫描产品上的 SN 条码或二维码，也可手动输入后按回车确认。",
+            "script": "scripts/scan_sn.py",
+            "function": "scan_sn",
+            "params": [
+              {
+                "name": "params",
+                "type": "dict",
+                "value": {
+                  "prompt": "请扫描或输入商服底盘的产品 SN："
+                },
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "sn",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "产品 SN"
+              },
+              {
+                "item": "success",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "SN 录入成功"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "4576301690da",
+      "name": "上电自检 POST",
+      "block_number": "14030",
+      "skip": false,
+      "cases": [
+        {
+          "id": "bb97c8475a17",
+          "case_no": "1403005",
+          "name": "上电自检 POST",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "读取首页和机身状态；告警数为 Wafflemaker 返回的近期告警列表条数。",
+          "config": {
+            "display": "读取首页和机身状态；告警数为 Wafflemaker 返回的近期告警列表条数。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_server",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "include_rear_lidar",
+                "type": "bool",
+                "value": "false",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "model",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "shennong",
+                "label": "01 · 首页概览 / 顶部卡片 / 当前机型",
+                "reference": "luban"
+              },
+              {
+                "item": "service_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "5 / 5",
+                "label": "02 · 首页概览 / 顶部卡片 / 服务运行",
+                "reference": "7 / 7"
+              },
+              {
+                "item": "required_service_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "5 / 5",
+                "label": "验收范围内的服务运行（不含后雷达）"
+              },
+              {
+                "item": "fault_count",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "04 · 首页概览 / 顶部卡片 / 最近两分钟告警",
+                "reference": "22"
+              },
+              {
+                "item": "body_model",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "05 · 机身信息 / 设备标识 / 当前机型",
+                "reference": "luban"
+              },
+              {
+                "item": "model_source",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "06 · 机身信息 / 设备标识 / 机型来源",
+                "reference": "/run/mecha/roadie/bindings"
+              },
+              {
+                "item": "service_address",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "07 · 机身信息 / 设备标识 / 服务地址",
+                "reference": "http://192.168.88.40:12346/"
+              },
+              {
+                "item": "config_path",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "08 · 机身信息 / 设备标识 / 配置文件",
+                "reference": "/opt/mecha/share/hal_component_configuration/luban.yaml"
+              },
+              {
+                "item": "device_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "09 · 机身信息 / 设备标识 / 设备数量",
+                "reference": "已启用 7 / 总计 7"
+              },
+              {
+                "item": "runtime_errors",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "运行状态查询错误数"
+              }
+            ]
+          }
+        },
+        {
+          "id": "19e51c4b2694",
+          "case_no": "1000104",
+          "name": "板端配置文件存在性检查",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "通过只读 SFTP 分别检查两个板端配置文件，缺失或无法确认时该用例失败。",
+          "config": {
+            "display": "只查询 /etc/default/bt-navigation-manager 和 /etc/default/lightning 的文件属性；不读取内容，不修改板端。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_required_files",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_user",
+                "type": "str",
+                "value": "chassis_ssh_user",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_port",
+                "type": "int",
+                "value": "chassis_ssh_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "bt_navigation_manager_exists",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "/etc/default/bt-navigation-manager"
+              },
+              {
+                "item": "lightning_exists",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "/etc/default/lightning"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "20b844c9f33b",
+      "name": "底盘3588基本信息",
+      "block_number": "14050",
+      "skip": true,
+      "cases": [
+        {
+          "id": "bcaf047a01dd",
+          "case_no": "1405015",
+          "name": "读取SW 与 目标值比对",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "底盘3588基本信息｜1405015｜接口：wafflemaker\n方法：1）上位机读取STM32软件版本字符串\n2）与发布清单目标版本逐字符比对\n3）记录实际版本\n标准：1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与发布清单目标版本完全一致\n前提：STM32已上电；上位机与底盘通信正常",
+          "config": {
+            "title": "1405015 · 读取SW 与 目标值比对",
+            "content": "检测编号：1405015\n前提条件：STM32已上电；上位机与底盘通信正常\n\n检测方法：\n1）上位机读取STM32软件版本字符串\n2）与发布清单目标版本逐字符比对\n3）记录实际版本\n\n合格判定标准：\n1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与发布清单目标版本完全一致\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "14881b98137a",
+          "case_no": "1405020",
+          "name": "读取Hardware version",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "底盘3588基本信息｜1405020｜接口：wafflemaker\n方法：1）上位机读取STM32硬件版本字符串\n2）与BOM硬件版本比对\n3）记录实际版本\n标准：1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与BOM硬件版本一致\n前提：STM32已上电；上位机与底盘通信正常",
+          "config": {
+            "title": "1405020 · 读取Hardware version",
+            "content": "检测编号：1405020\n前提条件：STM32已上电；上位机与底盘通信正常\n\n检测方法：\n1）上位机读取STM32硬件版本字符串\n2）与BOM硬件版本比对\n3）记录实际版本\n\n合格判定标准：\n1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与BOM硬件版本一致\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "7000a472e9f2",
+      "name": "PDU基本信息",
+      "block_number": "14060",
+      "skip": true,
+      "cases": [
+        {
+          "id": "a534bef005f0",
+          "case_no": "1406015",
+          "name": "检测Software Version",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "PDU基本信息｜1406015｜接口：wafflemaker\n方法：1）上位机读取PDU软件版本\n2）与发布清单目标版本比对\n3）记录实际版本\n标准：1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与发布清单目标版本完全一致\n前提：STM32已上电；上位机与底盘通信正常",
+          "config": {
+            "title": "1406015 · 检测Software Version",
+            "content": "检测编号：1406015\n前提条件：STM32已上电；上位机与底盘通信正常\n\n检测方法：\n1）上位机读取PDU软件版本\n2）与发布清单目标版本比对\n3）记录实际版本\n\n合格判定标准：\n1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与发布清单目标版本完全一致\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "168c8264a3f1",
+          "case_no": "1406020",
+          "name": "读取hardware version",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "PDU基本信息｜1406020｜接口：wafflemaker\n方法：1）上位机读取PDU硬件版本\n2）与BOM硬件版本比对\n3）记录实际值\n标准：1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与BOM硬件版本一致\n前提：STM32已上电；上位机与底盘通信正常",
+          "config": {
+            "title": "1406020 · 读取hardware version",
+            "content": "检测编号：1406020\n前提条件：STM32已上电；上位机与底盘通信正常\n\n检测方法：\n1）上位机读取PDU硬件版本\n2）与BOM硬件版本比对\n3）记录实际值\n\n合格判定标准：\n1）控制器反馈状态OK\n2）字符串位数与通信协议一致\n3）非以下情况：全0xFF、全0x00、全空格，或占位值（000000、XXXXXX、TEST、N/A、NULL）\n4）与BOM硬件版本一致\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "6d37b7354be0",
+      "name": "电池检测1",
+      "block_number": "14100",
+      "skip": false,
+      "cases": [
+        {
+          "id": "c2c0d39afd43",
+          "case_no": "1410010",
+          "name": "电池1电压检测",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "电池检测1｜1410010｜接口：wafflemaker\n方法：读取并记录电池电压并判断是否在合格范围内\n标准：1）读取总压并记录\n2）总压落在规格书放电电压窗口内（建议44.0～54.0V）\n3）与万用表实测偏差≤0.5V\n4）无欠压/过压告警\n前提：底盘上电；电池1已装配，BMS通信正常；静置且无外设动作",
+          "config": {
+            "display": "读取 BMS 电池 1 电压，在报告单列实测值。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"battery_status\"]",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "battery_status",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "电池 1 数据流"
+              },
+              {
+                "item": "values.battery_status.battery_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "44~54",
+                "label": "电池 1 电压 (V)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "b9c08e0ae9de",
+          "case_no": "1410015",
+          "name": "电池1电流检测",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "电池检测1｜1410015｜接口：wafflemaker\n方法：读取并记录电池电流并判断是否在合格范围内\n标准：1）空载静置电流≤0.5A（无外设动作，建议值）\n2）带载时电流随工况变化，无异常跳变\n3）无过流告警\n4）采样偏差≤满量程3%（建议值）\n前提：底盘上电；电池1已装配，BMS通信正常；静置且无外设动作",
+          "config": {
+            "display": "按空载电流绝对值 ≤0.5 A 判定并保留读数符号。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"battery_status\"]",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "battery_status",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "电池 1 数据流"
+              },
+              {
+                "item": "values.battery_status.current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-1~1",
+                "label": "电池 1 有符号电流 (A)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "0a3cd51bb931",
+          "case_no": "1410020",
+          "name": "电池1温度检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "电池检测1｜1410020｜接口：wafflemaker\n方法：读取并记录电池温度并判断是否在合格范围内\n标准：1）静置状态下电芯温度≤35℃（建议值）\n2）无过温告警\n3）与红外/接触式测温偏差≤2℃\n4）记录温度值\n前提：底盘上电；电池1已装配，BMS通信正常；静置且无外设动作",
+          "config": {
+            "title": "1410020 · 电池1温度检测",
+            "content": "检测编号：1410020\n前提条件：底盘上电；电池1已装配，BMS通信正常；静置且无外设动作\n\n检测方法：\n读取并记录电池温度并判断是否在合格范围内\n\n合格判定标准：\n1）静置状态下电芯温度≤35℃（建议值）\n2）无过温告警\n3）与红外/接触式测温偏差≤2℃\n4）记录温度值\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "a248e86bcf56",
+          "case_no": "1410025",
+          "name": "电池1SOC检测",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "电池检测1｜1410025｜接口：wafflemaker\n方法：自动读取并记录 values.battery_status.state_of_charge_pct 原始值，按返回值表中的判定和阈值自动判断。\n阈值：出厂 SOC 建议范围为 40%～100%，计划暂填原始值范围 40~100。请核对现场字段量纲，在返回值表中按实际量纲设置合格区间。\n前提：底盘上电；电池1已装配，BMS通信正常；静置且无外设动作",
+          "config": {
+            "display": "自动读取电池 1 的 state_of_charge_pct，按计划阈值判定并记录。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"battery_status\"]",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "values.battery_status.state_of_charge_pct",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "20~100",
+                "label": "电池 1 SOC (%)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "1a84daa1a478",
+      "name": "激光雷达检测1",
+      "block_number": "14140",
+      "skip": false,
+      "cases": [
+        {
+          "id": "85b30d9bffac",
+          "case_no": "1414010",
+          "name": "读取SW 与 目标值比对",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "激光雷达检测1｜1414010｜接口：wafflemaker\n方法：把上位机设置成3588IP 读取\n标准：合格标准：同时满足以下三个条件\n1.控制器反馈状态OK\n2.字符串位数与通信协议一致\n3.字符串非以下情况: 全 0xFF、全 0x00、全空格，或为占位值（000000、XXXXXX、TEST、N/A、NULL）\n4.应有值/合格值来源\n前提：底盘上电；雷达13V供电与RJ45链路正常；整机3588可访问",
+          "config": {
+            "title": "1414010 · 读取SW 与 目标值比对",
+            "content": "检测编号：1414010\n前提条件：底盘上电；雷达13V供电与RJ45链路正常；整机3588可访问\n\n检测方法：\n把上位机设置成3588IP 读取\n\n合格判定标准：\n合格标准：同时满足以下三个条件\n1.控制器反馈状态OK\n2.字符串位数与通信协议一致\n3.字符串非以下情况: 全 0xFF、全 0x00、全空格，或为占位值（000000、XXXXXX、TEST、N/A、NULL）\n4.应有值/合格值来源\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "377fee1fe6a0",
+          "case_no": "1414015",
+          "name": "读取Hardware version",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "激光雷达检测1｜1414015｜接口：wafflemaker\n方法：把上位机设置成3588IP 读取\n标准：合格标准：同时满足以下三个条件\n1.控制器反馈状态OK\n2.字符串位数与通信协议一致\n3.字符串非以下情况: 全 0xFF、全 0x00、全空格，或为占位值（000000、XXXXXX、TEST、N/A、NULL）\n前提：底盘上电；雷达13V供电与RJ45链路正常；整机3588可访问",
+          "config": {
+            "title": "1414015 · 读取Hardware version",
+            "content": "检测编号：1414015\n前提条件：底盘上电；雷达13V供电与RJ45链路正常；整机3588可访问\n\n检测方法：\n把上位机设置成3588IP 读取\n\n合格判定标准：\n合格标准：同时满足以下三个条件\n1.控制器反馈状态OK\n2.字符串位数与通信协议一致\n3.字符串非以下情况: 全 0xFF、全 0x00、全空格，或为占位值（000000、XXXXXX、TEST、N/A、NULL）\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "fee7efc6c900",
+          "case_no": "1414030",
+          "name": "LiDAR 机械安装检查",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "激光雷达检测1｜1414030｜接口：wafflemaker\n方法：Logo 朝向 +X；光学窗清洁；线束不挡 FoV；保护膜已撕\n人机交互\n标准：1）Logo朝向+X，与图纸一致\n2）光学窗清洁，无污渍、无划痕\n3）线束不遮挡FoV\n4）保护膜已撕除\n前提：底盘上电；雷达13V供电与RJ45链路正常；视场内无临时工装",
+          "config": {
+            "title": "1414030 · LiDAR 机械安装检查",
+            "content": "检测编号：1414030\n前提条件：底盘上电；雷达13V供电与RJ45链路正常；视场内无临时工装\n\n检测方法：\nLogo 朝向 +X；光学窗清洁；线束不挡 FoV；保护膜已撕\n人机交互\n\n合格判定标准：\n1）Logo朝向+X，与图纸一致\n2）光学窗清洁，无污渍、无划痕\n3）线束不遮挡FoV\n4）保护膜已撕除\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "affc9c301eaa",
+          "case_no": "1414035",
+          "name": "LiDAR 通信与点云预检",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "激光雷达检测1｜1414035｜接口：wafflemaker\n方法：1.激光雷达180°，直角，平面 1米\n2.上位机接收点云图像，图像完整，无缺失，遮挡(把上位机设置成3588IP 接收数据）\n3.上位机接收一帧，计算数据角度差是否均匀\n4. 1 秒内收到10帧\n标准：1.帧点数，有效点数，接收采样点 在设定范围内\n2.单点角度间隔是否均匀\n3.接收频率 10Hz\n4. 帧间隔时间是否均匀\n前提：底盘上电；雷达13V供电与RJ45链路正常；视场内无临时工装",
+          "config": {
+            "display": "通过 Wafflemaker 读取当前底盘已接入的 robosense_lidar_sensor 数据流，统计窗口内新鲜点云帧数、总点数、有效点数和预览采样点数。帧率、角度间隔和帧间隔均匀性由源数据进一步核对。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_point_cloud",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "device",
+                "type": "str",
+                "value": "chassis_lidar_device",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "points_count",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "99",
+                "label": "全帧总点数（窗口最小值）"
+              },
+              {
+                "item": "frames",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1",
+                "label": "收到的不同点云帧数"
+              },
+              {
+                "item": "received_preview_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "收到的预览采样点数（窗口最小值）"
+              },
+              {
+                "item": "valid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "有效点数（窗口最小值）"
+              },
+              {
+                "item": "invalid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "无效点数（窗口最大值）"
+              },
+              {
+                "item": "invalid_ratio",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "无效点比例（窗口最大值）"
+              },
+              {
+                "item": "counts_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "点数统计有效"
+              },
+              {
+                "item": "bounds_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "XYZ 边界有效"
+              }
+            ]
+          }
+        },
+        {
+          "id": "325ad418e81b",
+          "case_no": "1414040",
+          "name": "激光雷达实时点云人工确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "在弹窗内查看激光雷达的实时 XY 俯视点云，确认点云持续刷新、轮廓完整且无缺失或遮挡。",
+          "config": {
+            "title": "激光雷达实时点云",
+            "content": "观察下方点云俯视图。确认帧号持续变化、周围物体轮廓正常且无缺失或遮挡后，点击「点云正常」。",
+            "btn_true": "点云正常",
+            "btn_false": "点云异常或未确认",
+            "result_var": "",
+            "modal": true,
+            "preview_session": {
+              "script": "scripts/chassis/wafflemaker_chassis_test.py",
+              "function": "point_cloud_preview_session",
+              "params": [
+                {
+                  "name": "ip",
+                  "type": "str",
+                  "value": "wafflemaker_ip",
+                  "source": "variable"
+                },
+                {
+                  "name": "port",
+                  "type": "int",
+                  "value": "wafflemaker_port",
+                  "source": "variable"
+                },
+                {
+                  "name": "device",
+                  "type": "str",
+                  "value": "chassis_lidar_device",
+                  "source": "variable"
+                },
+                {
+                  "name": "preview_points",
+                  "type": "int",
+                  "value": 8192,
+                  "source": "value"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "3cb897028878",
+      "name": "超声波雷达检测",
+      "block_number": "14145",
+      "skip": false,
+      "cases": [
+        {
+          "id": "847e2bb2005b",
+          "case_no": "1414505",
+          "name": "超声波雷达1检测",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "超声波雷达检测｜1414505｜接口：wafflemaker\n方法：1.提示操作员将障碍放置到雷达前10cm处\n2.系统自动采集雷达返回值\n标准：雷达返回值在0.8～1.2内（原表未标单位）。复用高配方案，实际以米为单位，默认判定 0.08～0.12 m。\n前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整",
+          "config": {
+            "display": "请在第 1 个超声波探头（range#0）正前方 10 cm 处放置障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": "0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.2",
+                "label": "超声波雷达1 · range#0 测距（m）"
+              }
+            ],
+            "confirmation": {
+              "title": "1414505 · 超声波雷达1检测",
+              "content": "前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整\n\n请在第 1 个超声波探头（range#0）正前方 10 cm 处放置障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            }
+          }
+        },
+        {
+          "id": "ff24193dd34b",
+          "case_no": "1414510",
+          "name": "超声波雷达2检测",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "超声波雷达检测｜1414510｜接口：wafflemaker\n方法：1.提示操作员将障碍放置到雷达前10cm处\n2.系统自动采集雷达返回值\n标准：雷达返回值在0.8～1.2内（原表未标单位）。复用高配方案，实际以米为单位，默认判定 0.08～0.12 m。\n前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整",
+          "config": {
+            "display": "请在第 2 个超声波探头（range#1）正前方 10 cm 处放置障碍物。先移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": "1",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.2",
+                "label": "超声波雷达2 · range#1 测距（m）"
+              }
+            ],
+            "confirmation": {
+              "title": "1414510 · 超声波雷达2检测",
+              "content": "前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整\n\n请在第 2 个超声波探头（range#1）正前方 10 cm 处放置障碍物。先移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            }
+          }
+        },
+        {
+          "id": "0553a1f901a5",
+          "case_no": "1414515",
+          "name": "超声波雷达3检测",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "超声波雷达检测｜1414515｜接口：wafflemaker\n方法：1.提示操作员将障碍放置到雷达前10cm处\n2.系统自动采集雷达返回值\n标准：雷达返回值在0.8～1.2内（原表未标单位）。复用高配方案，实际以米为单位，默认判定 0.08～0.12 m。\n前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整",
+          "config": {
+            "display": "请在第 3 个超声波探头（range#2）正前方 10 cm 处放置障碍物。先移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": "2",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.2",
+                "label": "超声波雷达3 · range#2 测距（m）"
+              }
+            ],
+            "confirmation": {
+              "title": "1414515 · 超声波雷达3检测",
+              "content": "前提：底盘上电；超声波雷达已装配、通信正常；雷达前方10cm处可放置障碍物，测试场地平整\n\n请在第 3 个超声波探头（range#2）正前方 10 cm 处放置障碍物。先移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "1566bfaa6895",
+      "name": "轮毂驱动器检测",
+      "block_number": "14150",
+      "skip": false,
+      "cases": [
+        {
+          "id": "9b3fdadbcf15",
+          "case_no": "1415010",
+          "name": "驱动参数配置与目标值比对",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂驱动器检测｜1415010｜接口：wafflemaker\n方法：直接读取 Wafflemaker 上报的 wheels 驱动器配置（设备、驱动、CAN 总线、PID、峰值电流等）\n标准：驱动配置与目标值一致，峰值电流符合 48V、32A 回路规格\n前提：驱动器已上电；调试口可访问；整车配置表已下发",
+          "config": {
+            "display": "直接读取 wheels 驱动器配置并逐项比对，不再弹出人工确认窗口。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_configuration",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "device",
+                "type": "str",
+                "value": "wheels",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "wheels.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "wheels",
+                "label": "驱动器设备名"
+              },
+              {
+                "item": "wheels.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "active (running)",
+                "label": "驱动器服务状态"
+              },
+              {
+                "item": "wheels.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "L2dbChassisDriver",
+                "label": "驱动类型"
+              },
+              {
+                "item": "wheels.can_bus",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "can0",
+                "label": "CAN 总线"
+              },
+              {
+                "item": "wheels.pid",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "ff01",
+                "label": "PID 参数"
+              },
+              {
+                "item": "wheels.peak_current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~35",
+                "label": "峰值电流 (A)"
+              },
+              {
+                "item": "wheels.max_velocity",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~3.5",
+                "label": "最大速度 (m/s)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "eabfbcd21f9a",
+          "case_no": "1415020",
+          "name": "驱动器与左轮电机通讯状态",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂驱动器检测｜1415020｜接口：wafflemaker\n方法：1）上位机发送心跳与使能指令\n2）读取驱动器状态字与电机转速反馈\n3）仅使能左轮，确认右轮无响应\n标准：1）状态字无故障位\n2）心跳应答周期稳定\n3）使能后转速反馈正常、方向正确\n4）另一侧电机不受影响\n前提：驱动器与电机连接正常；48V供电正常；底盘架空或轮子离地",
+          "config": {
+            "display": "读取指定车轮的通信、故障码和速度反馈。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "left_comm_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "左轮通信正常"
+              },
+              {
+                "item": "left_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "左轮故障码"
+              },
+              {
+                "item": "left_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮实际线速度 (m/s)"
+              },
+              {
+                "item": "left_target_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮目标线速度 (m/s)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "0cf30b7a3c32",
+          "case_no": "1415025",
+          "name": "驱动器与右轮电机通讯状态",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂驱动器检测｜1415025｜接口：wafflemaker\n方法：1）上位机发送心跳与使能指令\n2）读取驱动器状态字与电机转速反馈\n3）仅使能右轮，确认左轮无响应\n标准：1）状态字无故障位\n2）心跳应答周期稳定\n3）使能后转速反馈正常、方向正确\n4）另一侧电机不受影响\n前提：驱动器与电机连接正常；48V供电正常；底盘架空或轮子离地",
+          "config": {
+            "display": "读取指定车轮的通信、故障码和速度反馈。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "right_comm_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "右轮通信正常"
+              },
+              {
+                "item": "right_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "右轮故障码"
+              },
+              {
+                "item": "right_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮实际线速度 (m/s)"
+              },
+              {
+                "item": "right_target_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮目标线速度 (m/s)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "c8db5df4e9c2",
+      "name": "轮毂电机1检测",
+      "block_number": "14160",
+      "skip": false,
+      "cases": [
+        {
+          "id": "0645c93d5bac",
+          "case_no": "1416005",
+          "name": "读取母线电压",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机1检测｜1416005｜接口：wafflemaker\n方法：1）读取电机母线电压采样值\n2）与PDU 48V输出实测值比对\n标准：1）母线电压落在PDU 48V输出窗口（建议45.0～53.0V）\n2）与实测值偏差≤0.5V\n3）无欠压/过压告警\n4）记录实测值\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取轮毂反馈的母线电压。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "left_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "45~53",
+                "label": "左轮母线电压 (V)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "0ed3cbc25dc7",
+          "case_no": "1416010",
+          "name": "读取电机温度",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机1检测｜1416010｜接口：wafflemaker\n方法：1）读取电机温度（绕组/壳体）\n2）静置与运行后各读取一次\n标准：1）静置温度与环境温差≤5℃\n2）运行后绕组温度≤75℃（建议值）\n3）无过温告警\n4）温升过程无异常跳变\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取运行后的轮毂温度反馈。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "left_temperature",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-273.15~75",
+                "label": "左轮电机温度反馈 (°C)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "9e6df94bb5d4",
+          "case_no": "1416015",
+          "name": "读取故障码",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机1检测｜1416015｜接口：wafflemaker\n方法：1）读取电机故障码寄存器\n2）清除故障码后再次读取\n标准：1）故障码返回0\n2）清除后仍为0，无反复置位\n3）无历史故障锁存\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取轮毂反馈的故障码。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "left_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "左轮故障码"
+              }
+            ]
+          }
+        },
+        {
+          "id": "5158a0befa0f",
+          "case_no": "1416020",
+          "name": "里程计检测",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机1检测｜1416020｜接口：wafflemaker\n方法：静止状态下，读取里程计数据\n标准：1.频率 100HZ 以实际为准\n2. 时间间隔均匀\n3.静止时输出为0\n前提：底盘上电；48V母线正常；电机与驱动器通信正常，产品静止",
+          "config": {
+            "display": "采集静止时该侧的最新里程计距离和速度。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"odometry\"]",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "odometry",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "里程计数据流"
+              },
+              {
+                "item": "values.odometry.left_relative_distance",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.01~0.01",
+                "label": "左轮静止相对距离 (m)"
+              },
+              {
+                "item": "values.odometry.left_velocity",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.01~0.01",
+                "label": "左轮静止速度 (m/s)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "2fd56d58d593",
+      "name": "轮毂电机2检测",
+      "block_number": "14170",
+      "skip": false,
+      "cases": [
+        {
+          "id": "0f4f10a79b97",
+          "case_no": "1417005",
+          "name": "读取母线电压",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机2检测｜1417005｜接口：wafflemaker\n方法：1）读取电机2母线电压采样值\n2）与PDU 48V输出实测值比对\n标准：1）母线电压落在PDU 48V输出窗口（建议45.0～53.0V）\n2）与实测值偏差≤0.5V\n3）无欠压/过压告警\n4）记录实测值\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取轮毂反馈的母线电压。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "right_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "45~53",
+                "label": "右轮母线电压 (V)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "3351e0c9d054",
+          "case_no": "1417010",
+          "name": "读取电机温度",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机2检测｜1417010｜接口：wafflemaker\n方法：1）读取电机2温度（绕组/壳体）\n2）静置与运行后各读取一次\n标准：1）静置温度与环境温差≤5℃\n2）运行后绕组温度≤75℃（建议值）\n3）无过温告警\n4）温升过程无异常跳变\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取运行后的轮毂温度反馈。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "right_temperature",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-273.15~75",
+                "label": "右轮电机温度反馈 (°C)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "d6d4f52f569d",
+          "case_no": "1417015",
+          "name": "读取故障码",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机2检测｜1417015｜接口：wafflemaker\n方法：1）读取电机2故障码寄存器\n2）清除故障码后再次读取\n标准：1）故障码返回0\n2）清除后仍为0，无反复置位\n3）无历史故障锁存\n前提：底盘上电；48V母线正常；电机与驱动器通信正常",
+          "config": {
+            "display": "读取轮毂反馈的故障码。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "right_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "右轮故障码"
+              }
+            ]
+          }
+        },
+        {
+          "id": "034fd3b5ec06",
+          "case_no": "1417020",
+          "name": "里程计检测",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "轮毂电机2检测｜1417020｜接口：wafflemaker\n方法：静止状态下，读取里程计数据\n标准：1.频率 100HZ 以实际为准\n2. 时间间隔均匀\n3.静止时输出为0\n前提：底盘上电；48V母线正常；电机与驱动器通信正常，产品静止",
+          "config": {
+            "display": "采集静止时该侧的最新里程计距离和速度。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": [
+                  "odometry"
+                ],
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "odometry",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "里程计数据流"
+              },
+              {
+                "item": "values.odometry.right_relative_distance",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.01~0.01",
+                "label": "右轮静止相对距离 (m)"
+              },
+              {
+                "item": "values.odometry.right_velocity",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.01~0.01",
+                "label": "右轮静止速度 (m/s)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "aef3a5980d60",
+      "name": "IMU检测",
+      "block_number": "14190",
+      "skip": false,
+      "cases": [
+        {
+          "id": "f7a7ba2ab89a",
+          "case_no": "1419020",
+          "name": "读取Roll",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "IMU检测｜1419020｜接口：wafflemaker\n方法：底盘静止于平面，读取并记录Roll,并判断Roll是否在范围内\n通过安装位置确定值\nIMU是否焊死在电路板\n标准：1）底盘静止于水平面读取Roll\n2）1.200HZ 1秒钟200数据\n3）时间间隔均匀\n前提：底盘上电且已完成IMU标定；静止于水平面",
+          "config": {
+            "title": "1419020 · 读取Roll",
+            "content": "检测编号：1419020\n前提条件：底盘上电且已完成IMU标定；静止于水平面\n\n检测方法：\n底盘静止于平面，读取并记录Roll,并判断Roll是否在范围内\n通过安装位置确定值\nIMU是否焊死在电路板\n\n合格判定标准：\n1）底盘静止于水平面读取Roll\n2）1.200HZ 1秒钟200数据\n3）时间间隔均匀\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "f3cdc5f7bc97",
+          "case_no": "1419025",
+          "name": "读取Pitch",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "IMU检测｜1419025｜接口：wafflemaker\n方法：底盘静止于平面，读取并记录Pitch,并判断Pitch是否在范围内\n标准：1）底盘静止于水平面读取Pitch\n2）200HZ 1秒钟200数据\n3）时间间隔均匀\n前提：底盘上电且已完成IMU标定；静止于水平面",
+          "config": {
+            "title": "1419025 · 读取Pitch",
+            "content": "检测编号：1419025\n前提条件：底盘上电且已完成IMU标定；静止于水平面\n\n检测方法：\n底盘静止于平面，读取并记录Pitch,并判断Pitch是否在范围内\n\n合格判定标准：\n1）底盘静止于水平面读取Pitch\n2）200HZ 1秒钟200数据\n3）时间间隔均匀\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "061e915b096d",
+          "case_no": "1419030",
+          "name": "Gyro X 值记录",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "IMU检测｜1419030｜接口：wafflemaker\n方法：底盘静止于平面，连续采样2s Gyro X，取平均值，判断Gyro X平均值是否在范围内\n标准：1）底盘静止于水平面读取X 在 +-0.01内\n2）200HZ 1秒钟200数据\n3）时间间隔均匀\n前提：底盘上电且已完成IMU标定；静止于水平面",
+          "config": {
+            "display": "在静止状态下统计 2 秒的 Wafflemaker HTTP 快照读数均值。源频率及周期均匀性由工位核对。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"front_imu\"]",
+                "source": "value"
+              },
+              {
+                "name": "imu_device",
+                "type": "str",
+                "value": "chassis_imu_device",
+                "source": "variable"
+              },
+              {
+                "name": "average_field",
+                "type": "str",
+                "value": "angular_velocity_x",
+                "source": "value"
+              },
+              {
+                "name": "duration_s",
+                "type": "float",
+                "value": "2.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "front_imu",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "IMU 数据流"
+              },
+              {
+                "item": "average",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.015~0.015",
+                "label": "Gyro X 2 秒 HTTP 读数均值 (rad/s)"
+              },
+              {
+                "item": "observations",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1",
+                "label": "HTTP 有效读数次数"
+              }
+            ],
+            "confirmation": {
+              "title": "1419030 · Gyro X 值记录",
+              "content": "请核对计划中的 IMU 设备对应被测通道，并确认源频率、帧间隔及源数据均值符合规范。将底盘在水平面停稳后读取 HTTP 快照。\n\n检测编号：1419030\n前提条件：底盘上电且已完成IMU标定；静止于水平面\n\n检测方法：\n底盘静止于平面，连续采样2s Gyro X，取平均值，判断Gyro X平均值是否在范围内\n\n合格判定标准：\n1）底盘静止于水平面读取X 在 +-0.01内\n2）200HZ 1秒钟200数据\n3）时间间隔均匀",
+              "btn_true": "确认并读取",
+              "btn_false": "不合格或未完成"
+            }
+          }
+        },
+        {
+          "id": "ac00155b5546",
+          "case_no": "1419035",
+          "name": "读取Gyro Y",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "IMU检测｜1419035｜接口：wafflemaker\n方法：底盘静止于平面，连续采样2s Gyro Y，取平均值，判断Gyro Y是否在范围内\n标准：1）底盘静止于水平面读取Y 在 +-0.01内\n2）200HZ 1秒钟200数据\n3）时间间隔均匀\n前提：底盘上电且已完成IMU标定；静止于水平面",
+          "config": {
+            "display": "在静止状态下统计 2 秒的 Wafflemaker HTTP 快照读数均值。源频率及周期均匀性由工位核对。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"front_imu\"]",
+                "source": "value"
+              },
+              {
+                "name": "imu_device",
+                "type": "str",
+                "value": "chassis_imu_device",
+                "source": "variable"
+              },
+              {
+                "name": "average_field",
+                "type": "str",
+                "value": "angular_velocity_y",
+                "source": "value"
+              },
+              {
+                "name": "duration_s",
+                "type": "float",
+                "value": "2.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "front_imu",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "IMU 数据流"
+              },
+              {
+                "item": "average",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.015~0.015",
+                "label": "Gyro Y 2 秒 HTTP 读数均值 (rad/s)"
+              },
+              {
+                "item": "observations",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1",
+                "label": "HTTP 有效读数次数"
+              }
+            ],
+            "confirmation": {
+              "title": "1419035 · 读取Gyro Y",
+              "content": "请核对计划中的 IMU 设备对应被测通道，并确认源频率、帧间隔及源数据均值符合规范。将底盘在水平面停稳后读取 HTTP 快照。\n\n检测编号：1419035\n前提条件：底盘上电且已完成IMU标定；静止于水平面\n\n检测方法：\n底盘静止于平面，连续采样2s Gyro Y，取平均值，判断Gyro Y是否在范围内\n\n合格判定标准：\n1）底盘静止于水平面读取Y 在 +-0.01内\n2）200HZ 1秒钟200数据\n3）时间间隔均匀",
+              "btn_true": "确认并读取",
+              "btn_false": "不合格或未完成"
+            }
+          }
+        },
+        {
+          "id": "a71943c91b90",
+          "case_no": "1419040",
+          "name": "读取Gyro Z",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "IMU检测｜1419040｜接口：wafflemaker\n方法：底盘在水平面静止时，自动轮询 2 秒的 HTTP 快照，计算 values.front_imu.angular_velocity_z 的算术平均值。\n判定：至少取得两次有效读数，均值按返回值表中的阈值判定。源数据的 200 Hz 频率及帧间隔均匀性需用源数据验证。\n前提：底盘上电且已完成 IMU 标定，静止于水平面。",
+          "config": {
+            "display": "自动计算 Gyro Z 的 2 秒 HTTP 快照均值，按计划阈值判定并记录。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": "[\"front_imu\"]",
+                "source": "value"
+              },
+              {
+                "name": "imu_device",
+                "type": "str",
+                "value": "chassis_imu_device",
+                "source": "variable"
+              },
+              {
+                "name": "average_field",
+                "type": "str",
+                "value": "angular_velocity_z",
+                "source": "value"
+              },
+              {
+                "name": "duration_s",
+                "type": "float",
+                "value": "2.0",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "average",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "-0.015~0.015",
+                "label": "Gyro Z 2 秒 HTTP 读数均值 (rad/s)"
+              },
+              {
+                "item": "observations",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1",
+                "label": "HTTP 有效读数次数"
+              }
+            ]
+          }
+        },
+        {
+          "id": "3fadc80c1647",
+          "case_no": "1419045",
+          "name": "角度检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "IMU检测｜1419045｜接口：wafflemaker\n方法：1.车静止时查看角度\n2。用低速遥控让车左转一小段，停稳后右转一小段，观察角度。\n标准：1.静止时输出 XYZ输出绝对值 小于0.01\n2.左转Z轴 输出正值，右转Z轴 输出负值\n前提：底盘上电；可低速遥控；测试场地平整",
+          "config": {
+            "title": "1419045 · 角度检测",
+            "content": "检测编号：1419045\n前提条件：底盘上电；可低速遥控；测试场地平整\n\n检测方法：\n1.车静止时查看角度\n2。用低速遥控让车左转一小段，停稳后右转一小段，观察角度。\n\n合格判定标准：\n1.静止时输出 XYZ输出绝对值 小于0.01\n2.左转Z轴 输出正值，右转Z轴 输出负值\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "24159e435318",
+      "name": "鱼眼相机检测",
+      "block_number": "14210",
+      "skip": true,
+      "cases": [
+        {
+          "id": "baacb6f50a2d",
+          "case_no": "1421010",
+          "name": "前视深度相机实时画面人工确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "鱼眼相机检测｜1421010｜接口：wafflemaker\n方法：人工确认前视相机的 RGB 与深度实时画面。\n标准：画面正常\n前提：底盘上电；近场激光UART链路正常；前方10cm内无其他物体",
+          "config": {
+            "title": "1421010 · 前视深度相机实时画面人工确认",
+            "content": "底盘上电并满足原表前提后，观察 RGB 彩色与深度实时预览。两路图像正常且帧号持续刷新时点击「画面正常」。",
+            "preview_session": {
+              "script": "scripts/chassis/wafflemaker_chassis_test.py",
+              "function": "camera_preview_session",
+              "params": [
+                {
+                  "name": "ip",
+                  "type": "str",
+                  "value": "wafflemaker_ip",
+                  "source": "variable"
+                },
+                {
+                  "name": "port",
+                  "type": "int",
+                  "value": "wafflemaker_port",
+                  "source": "variable"
+                }
+              ]
+            },
+            "btn_true": "画面正常",
+            "btn_false": "画面异常或未确认",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "8ad5c6085185",
+          "case_no": "1421015",
+          "name": "相机数据通道",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "鱼眼相机检测｜1421015｜接口：wafflemaker\n方法：1）前视相机 / 彩色图像 (RGB) / 分辨率\n2）前视深度相机 / 彩色图像 (RGB) / 有效像素\n3）前视深度相机 / 深度图像 (Depth) / 分辨率\n4）前视深度相机 / 深度图像 (Depth) / 有效像素\n标准：数据值不为空\n前提：底盘上电；正常；前方10cm内无其他物体",
+          "config": {
+            "display": "分别读取前视相机 RGB 和深度通道的分辨率与有效像素。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": [
+                  "camera_rgb",
+                  "camera_depth"
+                ],
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "camera_rgb",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "RGB 数据流"
+              },
+              {
+                "item": "camera_depth",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "深度数据流"
+              },
+              {
+                "item": "values.camera_rgb.resolution",
+                "type": "str",
+                "bind_var": "",
+                "judge": "包含",
+                "threshold": "×",
+                "label": "RGB 分辨率"
+              },
+              {
+                "item": "values.camera_rgb.valid_pixels",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "RGB 有效像素"
+              },
+              {
+                "item": "values.camera_depth.resolution",
+                "type": "str",
+                "bind_var": "",
+                "judge": "包含",
+                "threshold": "×",
+                "label": "深度分辨率"
+              },
+              {
+                "item": "values.camera_depth.valid_pixels",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "深度有效像素"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "0b18b03a838a",
+      "name": "急停按钮 1",
+      "block_number": "14300",
+      "skip": false,
+      "cases": [
+        {
+          "id": "3472e408616e",
+          "case_no": "1430010",
+          "name": "急停按钮有效",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "急停按钮 1｜1430010｜接口：wafflemaker\n方法：1）在 Wafflemaker 设备控制界面切换到手动模式\n2）按下急停按钮\n3）手动操作前进\n4）观察底盘不动作且里程计保持为 0\n标准：急停有效，底盘停止运行，手动前进时里程计仍为 0\n前提：底盘上电且可运动；测试区无人、无障碍；急停按钮可及",
+          "config": {
+            "title": "1430010 · 急停按钮有效",
+            "content": "区域安全：切到手动 → 按急停 → 前进，确认底盘不动且里程计为 0",
+            "btn_true": "急停有效",
+            "btn_false": "急停无效",
+            "result_var": "",
+            "modal": true,
+            "preview_url": "http://${wafflemaker_ip}:${wafflemaker_port}/",
+            "allow_web_interaction": true
+          }
+        },
+        {
+          "id": "76ade54c4f97",
+          "case_no": "1430015",
+          "name": "急停按钮复位",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "急停按钮 1｜1430015｜接口：wafflemaker\n方法：1）松开并复位急停按钮\n2）保持 Wafflemaker 手动模式\n3）再次操作前进\n4）确认底盘恢复动作、里程计开始变化后松开前进\n标准：急停已复位，手动前进恢复，里程计读数开始变化\n前提：底盘上电且可运动；测试区无人、无障碍；急停按钮可及",
+          "config": {
+            "title": "1430015 · 急停按钮复位",
+            "content": "复位急停 → 保持手动 → 前进，确认底盘动作且里程计变化后松开",
+            "btn_true": "复位正常",
+            "btn_false": "复位异常",
+            "result_var": "",
+            "modal": true,
+            "preview_url": "http://${wafflemaker_ip}:${wafflemaker_port}/",
+            "allow_web_interaction": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "99ff085c5209",
+      "name": "DC轴流风扇",
+      "block_number": "14360",
+      "skip": false,
+      "cases": [
+        {
+          "id": "9ff80bc36a52",
+          "case_no": "1436005",
+          "name": "上电自动触发DC轴流风扇转动",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "DC轴流风扇｜1436005｜接口：wafflemaker\n方法：风扇工作情况\n人机交互确认\n标准：1. 上电正常启动，无启动困难、间歇启停\n2. 运转声音：均匀风声；无蹭壳异响、金属摩擦声、哒哒异响、啸叫\n3. 安装朝向与结构设计一致，风向正确\n4. 断电惯性：断电后扇叶能平滑惯性减速停下，无突然卡死\n前提：底盘上电；风扇已装配",
+          "config": {
+            "title": "1436005 · 上电自动触发DC轴流风扇转动",
+            "content": "检测编号：1436005\n前提条件：底盘上电；风扇已装配\n\n检测方法：\n风扇工作情况\n人机交互确认\n\n合格判定标准：\n1. 上电正常启动，无启动困难、间歇启停\n2. 运转声音：均匀风声；无蹭壳异响、金属摩擦声、哒哒异响、啸叫\n3. 安装朝向与结构设计一致，风向正确\n4. 断电惯性：断电后扇叶能平滑惯性减速停下，无突然卡死\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e04464a5f30d",
+      "name": "灯带WS2811白板滴胶",
+      "block_number": "14370",
+      "skip": false,
+      "cases": [
+        {
+          "id": "cb3b229dac74",
+          "case_no": "1437010",
+          "name": "肉眼观察灯带亮",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "灯带WS2811白板滴胶｜1437010｜接口：wafflemaker\n方法：界面提示操作者选择 灯带黄色闪烁\n标准：“灯带亮且灯带黄色闪烁“按钮被按下为合格\n前提：底盘上电；灯带已装配",
+          "config": {
+            "title": "1437010 · 肉眼观察灯带亮",
+            "content": "检测编号：1437010\n前提条件：底盘上电；灯带已装配\n\n检测方法：\n界面提示操作者选择 灯带黄色闪烁\n\n合格判定标准：\n“灯带亮且灯带黄色闪烁“按钮被按下为合格\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "592a0adf8778",
+      "name": "48V手充适配器",
+      "block_number": "14380",
+      "skip": true,
+      "cases": [
+        {
+          "id": "5e2e9d090608",
+          "case_no": "1438010",
+          "name": "手充适配器充电",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "48V手充适配器｜1438010｜接口：wafflemaker\n操作员按工位规程接入手充适配器并确认充电指示灯。保持适配器连接，待 1438015 自动读取充电数据并显示结果后，再按工位规程断开。\n前提：底盘 220V 航插，电池未满电。",
+          "config": {
+            "title": "1438010 · 手充适配器充电",
+            "content": "确认电池未满电。按工位规程接入手充适配器，观察充电指示灯是否亮起。\n\n保持适配器连接，待下一步 1438015「获取充电状态」显示结果后，再按工位规程断开。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "63b0f8d5132e",
+          "case_no": "1438015",
+          "name": "获取充电状态",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "48V手充适配器｜1438015｜接口：wafflemaker\n保持适配器接入且电池未满电时，自动读取 BMS 有符号电流和充电相关字段。电流暂按原检测表的 >0 A 判定，现场核对电流方向后可在返回值表修改判定和阈值。记录 flow、fully_charged 和 fully_charged_valid 原始值，flow 的充电枚举待核实。",
+          "config": {
+            "display": "读取 BMS 电流及充电相关字段。测量结束后，按工位规程断开手充适配器。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": [
+                  "battery_status"
+                ],
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "values.battery_status.current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "BMS 有符号电流 (A)"
+              },
+              {
+                "item": "values.battery_status.flow",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS flow 原始值"
+              },
+              {
+                "item": "values.battery_status.fully_charged",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS 满充标志"
+              },
+              {
+                "item": "values.battery_status.fully_charged_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS 满充标志有效性"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cebcfccec39d",
+      "name": "冲点桩电插座连接器",
+      "block_number": "14380",
+      "skip": true,
+      "cases": [
+        {
+          "id": "4e9a2594ee6a",
+          "case_no": "1438025",
+          "name": "220V 供电回路/断路器检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "冲点桩电插座连接器｜1438025｜接口：wafflemaker\n方法：1）确认空气开关处于断开位，上位机读取PDU供电电压小于54.9V\n2）上位机提示合上空气开关，上位机读取PDU供电电压大于54.9V\n3）操作员确认开关电压指示灯为绿色\n4）记录分合闸状态与电压值\n标准：1.PDU供电电压差值大于0.1V\n2.开关电压指示灯为绿色\n前提：市电已接入；空气开关可操作；注意48V/220V带电安全",
+          "config": {
+            "title": "1438025 · 220V 供电回路/断路器检测",
+            "content": "检测编号：1438025\n前提条件：市电已接入；空气开关可操作；注意48V/220V带电安全\n\n检测方法：\n1）确认空气开关处于断开位，上位机读取PDU供电电压小于54.9V\n2）上位机提示合上空气开关，上位机读取PDU供电电压大于54.9V\n3）操作员确认开关电压指示灯为绿色\n4）记录分合闸状态与电压值\n\n合格判定标准：\n1.PDU供电电压差值大于0.1V\n2.开关电压指示灯为绿色\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bec33344ff2a",
+      "name": "外置USB-A接口",
+      "block_number": "14450",
+      "skip": false,
+      "cases": [
+        {
+          "id": "c72bda867db8",
+          "case_no": "1445005",
+          "name": "外置USB-A接口与遥控接收器检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "外置USB-A接口｜1445005｜接口：wafflemaker\n方法：1）遥控接收器接入调试口/外置USB-A，完成配对\n2）遥控操作前后左右，读取底盘响应\n3）关闭遥控器或超出有效距离，观察底盘动作\n4）触发遥控急停，确认停车\n标准：1）配对成功，控制响应≤200ms（建议）\n2）底盘按指令动作，方向正确\n3）失联后3s内底盘停车\n4）遥控急停有效，需重新使能方可运动\n前提：遥控器已配对；底盘上电；测试区无人",
+          "config": {
+            "title": "1445005 · 外置USB-A接口与遥控接收器检测",
+            "content": "外置USB-A：配对遥控接收器 → 遥控前后左右 → 断开/超距 → 遥控急停，确认底盘停车",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true,
+            "preview_url": "http://${wafflemaker_ip}:${wafflemaker_port}/",
+            "allow_web_interaction": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e0c5e79e4dfd",
+      "name": "外置RJ45接口",
+      "block_number": "14460",
+      "skip": true,
+      "cases": [
+        {
+          "id": "19f231635c46",
+          "case_no": "1446005",
+          "name": "RJ45接口检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "外置RJ45接口｜1446005｜接口：wafflemaker\n方法：上位机通过该接口连接底盘\n标准：1）上位机经该接口连接底盘成功，端口link up\n2）连续ping不少于1000包，丢包率0\n3）可正常读取底盘数据，无断连\n4）拔插后自动恢复link\n前提：底盘上电；上位机与底盘同网段",
+          "config": {
+            "title": "1446005 · RJ45接口检测",
+            "content": "检测编号：1446005\n前提条件：底盘上电；上位机与底盘同网段\n\n检测方法：\n上位机通过该接口连接底盘\n\n合格判定标准：\n1）上位机经该接口连接底盘成功，端口link up\n2）连续ping不少于1000包，丢包率0\n3）可正常读取底盘数据，无断连\n4）拔插后自动恢复link\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "8fca692a2e08",
+      "name": "开关机功能检测",
+      "block_number": "14580",
+      "skip": true,
+      "cases": [
+        {
+          "id": "c6263da10bd7",
+          "case_no": "1458005",
+          "name": "开关机功能检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "开关机功能检测｜1458005｜接口：wafflemaker\n方法：检测 是否能按照 设定逻辑正常开关机\n按照设定逻辑短按或长按电源按钮，观察底盘指示灯变化和内部电控元件启停状态\n标准：1）短按/长按逻辑与设计定义一致，无死机、无异常重启\n2）电源通断指示灯、底盘指示灯闪烁状态正常\n3）各电控器件按序上电/断电，无冲击异响\n4）关机后重新开机可正常自检通过\n前提：底盘处于断电状态；电源按钮可操作",
+          "config": {
+            "title": "1458005 · 开关机功能检测",
+            "content": "检测编号：1458005\n前提条件：底盘处于断电状态；电源按钮可操作\n\n检测方法：\n检测 是否能按照 设定逻辑正常开关机\n按照设定逻辑短按或长按电源按钮，观察底盘指示灯变化和内部电控元件启停状态\n\n合格判定标准：\n1）短按/长按逻辑与设计定义一致，无死机、无异常重启\n2）电源通断指示灯、底盘指示灯闪烁状态正常\n3）各电控器件按序上电/断电，无冲击异响\n4）关机后重新开机可正常自检通过\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "4b3ce07e8300",
+      "name": "上装接口检测",
+      "block_number": "14700",
+      "skip": true,
+      "cases": [
+        {
+          "id": "ded7c4d6f003",
+          "case_no": "1470005",
+          "name": "上装以太网链路检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "上装接口检测｜1470005｜接口：wafflemaker\n方法：1）用上装Ethernet弹簧线连接上装与底盘交换机空闲RJ45端口\n2）读取交换机端口link状态与速率\n3）上装与底盘两端互ping不少于1000包\n4）拔插弹簧线验证链路恢复\n标准：1）端口link up，速率与设计一致\n2）ping丢包率0，时延符合局域网要求\n3）拔插后3s内自动恢复\n4）无CRC错误计数增长\n前提：上装线束已连接；底盘上电；两端IP同网段",
+          "config": {
+            "title": "1470005 · 上装以太网链路检测",
+            "content": "检测编号：1470005\n前提条件：上装线束已连接；底盘上电；两端IP同网段\n\n检测方法：\n1）用上装Ethernet弹簧线连接上装与底盘交换机空闲RJ45端口\n2）读取交换机端口link状态与速率\n3）上装与底盘两端互ping不少于1000包\n4）拔插弹簧线验证链路恢复\n\n合格判定标准：\n1）端口link up，速率与设计一致\n2）ping丢包率0，时延符合局域网要求\n3）拔插后3s内自动恢复\n4）无CRC错误计数增长\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "579072699a99",
+          "case_no": "1470010",
+          "name": "上装48V供电输出检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "上装接口检测｜1470010｜接口：wafflemaker\n方法：1）数字万用表测量上装接口48V+与0V之间的电压及极性\n2）上位机自动读取测量电压\n标准：1）48V+对0V电压在45.0～53.0V（建议值），极性正确\n2）记录实测值\n前提：上装线束已连接；底盘上电；负载或实际上装就绪；注意48V带电",
+          "config": {
+            "title": "1470010 · 上装48V供电输出检测",
+            "content": "检测编号：1470010\n前提条件：上装线束已连接；底盘上电；负载或实际上装就绪；注意48V带电\n\n检测方法：\n1）数字万用表测量上装接口48V+与0V之间的电压及极性\n2）上位机自动读取测量电压\n\n合格判定标准：\n1）48V+对0V电压在45.0～53.0V（建议值），极性正确\n2）记录实测值\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "62a9e50f1580",
+          "case_no": "1470015",
+          "name": "上装急停4pin双路互锁检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "上装接口检测｜1470015｜接口：wafflemaker\n方法：1）按接口定义核对4pin（1/2 上装急停NC1/NC2，3/4 底盘急停NC1/NC2）通断\n2）仅断开上装侧任一路急停回路，观察底盘状态\n3）仅断开底盘侧任一路急停回路，观察底盘状态\n4）两路复位后确认恢复\n标准：底盘状态切换到急停状态，\n底盘停止运行\n人工确认（电源按钮灯闪烁，灯带。。。）\n前提：上装与底盘急停回路已连接；底盘上电；测试区无人；急停工装",
+          "config": {
+            "title": "1470015 · 上装急停4pin双路互锁检测",
+            "content": "检测编号：1470015\n前提条件：上装与底盘急停回路已连接；底盘上电；测试区无人；急停工装\n\n检测方法：\n1）按接口定义核对4pin（1/2 上装急停NC1/NC2，3/4 底盘急停NC1/NC2）通断\n2）仅断开上装侧任一路急停回路，观察底盘状态\n3）仅断开底盘侧任一路急停回路，观察底盘状态\n4）两路复位后确认恢复\n\n合格判定标准：\n底盘状态切换到急停状态，\n底盘停止运行\n人工确认（电源按钮灯闪烁，灯带。。。）\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a60d052f188b",
+      "name": "网络状态检测",
+      "block_number": "14800",
+      "skip": false,
+      "cases": [
+        {
+          "id": "5eeb6d735771",
+          "case_no": "1480005",
+          "name": "物联网卡状态",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "板端信息｜1480005｜接口：wafflemaker\n方法：获取wwan0网络状态\n标准：1. link 状态不等于 down（当前 wwan0 正常上报 unknown）\n2. IPv4 地址不为空\n前提：请先确认工位与被测底盘状态满足该项检测要求。",
+          "config": {
+            "display": "按计划变量 chassis_mobile_interface 填写的网卡名，仅读取并返回对应网卡信息；link 与 IPv4 的判定条件由本计划配置。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "read_board_info",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "interface",
+                "type": "str",
+                "value": "chassis_mobile_interface",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "板端信息读取成功"
+              },
+              {
+                "item": "interface_found",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "网卡存在"
+              },
+              {
+                "item": "interface",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "读取网卡"
+              },
+              {
+                "item": "link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "不等于",
+                "threshold": "down",
+                "label": "链路状态"
+              },
+              {
+                "item": "ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "长度",
+                "threshold": ">0",
+                "label": "IPv4 地址"
+              },
+              {
+                "item": "ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "IPv6 地址"
+              }
+            ]
+          }
+        },
+        {
+          "id": "7aedb42fe1b7",
+          "case_no": "1480010",
+          "name": "wifi网卡状态",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "板端信息｜1480010｜接口：wafflemaker\n方法：获取wlusb0网络状态\n标准：1. link 状态 up\n2. IPv4 地址不为空\n前提：请先确认工位与被测底盘状态满足该项检测要求。",
+          "config": {
+            "display": "按计划变量 chassis_wifi_interface 填写的网卡名，仅读取并返回对应网卡信息；link 与 IPv4 的判定条件由本计划配置。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "read_board_info",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "interface",
+                "type": "str",
+                "value": "chassis_wifi_interface",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "板端信息读取成功"
+              },
+              {
+                "item": "interface_found",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "网卡存在"
+              },
+              {
+                "item": "interface",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "读取网卡"
+              },
+              {
+                "item": "link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "up",
+                "label": "链路状态"
+              },
+              {
+                "item": "ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "长度",
+                "threshold": ">0",
+                "label": "IPv4 地址"
+              },
+              {
+                "item": "ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "IPv6 地址"
+              }
+            ]
+          }
+        },
+        {
+          "id": "e20e8ffd288a",
+          "case_no": "1480015",
+          "name": "ETH网卡状态",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "板端信息｜1480015｜接口：wafflemaker\n方法：获取eth0网络状态\n标准：1. link 状态 up\n2. IPv4 地址不为空\n前提：请先确认工位与被测底盘状态满足该项检测要求。",
+          "config": {
+            "display": "按计划变量 chassis_eth_interface 填写的网卡名，仅读取并返回对应网卡信息；link 与 IPv4 的判定条件由本计划配置。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "read_board_info",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "interface",
+                "type": "str",
+                "value": "chassis_eth_interface",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "板端信息读取成功"
+              },
+              {
+                "item": "interface_found",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "网卡存在"
+              },
+              {
+                "item": "interface",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "读取网卡"
+              },
+              {
+                "item": "link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "up",
+                "label": "链路状态"
+              },
+              {
+                "item": "ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "长度",
+                "threshold": ">0",
+                "label": "IPv4 地址"
+              },
+              {
+                "item": "ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "IPv6 地址"
+              }
+            ]
+          }
+        },
+        {
+          "id": "aee7f745eada",
+          "case_no": "1480020",
+          "name": "LO网卡状态",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "板端信息｜1480015｜接口：wafflemaker\n方法：获取eth0网络状态\n标准：1. link 状态 up\n2. IPv4 地址不为空\n前提：请先确认工位与被测底盘状态满足该项检测要求。",
+          "config": {
+            "display": "按计划变量 chassis_eth_interface 填写的网卡名，仅读取并返回对应网卡信息；link 与 IPv4 的判定条件由本计划配置。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "read_board_info",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "interface",
+                "type": "str",
+                "value": "lo",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "板端信息读取成功"
+              },
+              {
+                "item": "interface_found",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "网卡存在"
+              },
+              {
+                "item": "interface",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "读取网卡"
+              },
+              {
+                "item": "link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "unknown",
+                "label": "链路状态"
+              },
+              {
+                "item": "ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "长度",
+                "threshold": ">0",
+                "label": "IPv4 地址"
+              },
+              {
+                "item": "ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "IPv6 地址"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dc9358789b32",
+      "name": "立柱检测",
+      "block_number": "14900",
+      "skip": false,
+      "cases": [
+        {
+          "id": "13f109e45938",
+          "case_no": "1490005",
+          "name": "立柱功能检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "立柱检测｜1490005｜接口：ethcat通讯\n方法：手动控制立柱升降\n标准：动作顺畅，无异响，人工确认\n前提：请先确认工位与被测底盘状态满足该项检测要求。",
+          "config": {
+            "title": "1490005 · 立柱功能检测",
+            "content": "仅在 EtherCAT 专用网口直连 GSD600、运动区域已清空并且实体急停可用时连接。\n分别按住两个方向点动。拆机空载时观察电机正反转，装机时确认立柱升降平顺、无异常声音。按住期间持续点动；松开、窗口失焦或保持信号中断超过 250 ms 时会停车，伺服保持使能。点击「停止」后，等待界面显示静止再继续。反向位移保护会先停止本次点动，不会直接退出伺服使能。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true,
+            "preview_session": {
+              "script": "scripts/chassis/ethercat_column_test.py",
+              "function": "column_panel_session",
+              "params": [
+                {
+                  "name": "interface",
+                  "type": "str",
+                  "source": "variable",
+                  "value": "column_ethercat_interface"
+                },
+                {
+                  "name": "settings",
+                  "type": "dict",
+                  "source": "variable",
+                  "value": "column_ethercat_station"
+                },
+                {
+                  "name": "test",
+                  "type": "str",
+                  "source": "value",
+                  "value": "function"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "197791d47699",
+          "case_no": "1490010",
+          "name": "立柱上限位传感器检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "立柱检测｜1490010｜接口：EtherCAT\n方法：低速点动至上限位\n标准：传感器动作、对应 0x60FD 输入由未触发变为触发、该方向停车\n前提：外部限位已接线且 Pn603=0。",
+          "config": {
+            "title": "1490010 · 立柱上限位传感器检测",
+            "content": "仅在 EtherCAT 专用网口直连 GSD600、运动区域已清空并且实体急停可用时连接。\n确认外部限位已接线且 Pn603=0，再低速点动上升。核对上限位传感器及对应 0x60FD 输入从未触发变为触发，确认该方向停止，停稳后记录结果。按住期间持续点动；松开、窗口失焦或保持信号中断超过 250 ms 时会停车。反向位移保护会先停止本次点动，不会直接退出伺服使能。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true,
+            "preview_session": {
+              "script": "scripts/chassis/ethercat_column_test.py",
+              "function": "column_panel_session",
+              "params": [
+                {
+                  "name": "interface",
+                  "type": "str",
+                  "source": "variable",
+                  "value": "column_ethercat_interface"
+                },
+                {
+                  "name": "settings",
+                  "type": "dict",
+                  "source": "variable",
+                  "value": "column_ethercat_station"
+                },
+                {
+                  "name": "test",
+                  "type": "str",
+                  "source": "value",
+                  "value": "upper"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "bad5063f072f",
+          "case_no": "1490015",
+          "name": "立柱下限位传感器检测",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "立柱检测｜1490015｜接口：EtherCAT\n方法：低速点动至下限位\n标准：传感器动作、对应 0x60FD 输入由未触发变为触发、该方向停车\n前提：外部限位已接线且 Pn603=0。",
+          "config": {
+            "title": "1490015 · 立柱下限位传感器检测",
+            "content": "仅在 EtherCAT 专用网口直连 GSD600、运动区域已清空并且实体急停可用时连接。\n确认外部限位已接线且 Pn603=0，再低速点动下降。核对下限位传感器及对应 0x60FD 输入从未触发变为触发，确认该方向停止，停稳后记录结果。按住期间持续点动；松开、窗口失焦或保持信号中断超过 250 ms 时会停车。反向位移保护会先停止本次点动，不会直接退出伺服使能。",
+            "btn_true": "检测合格",
+            "btn_false": "检测不合格",
+            "result_var": "",
+            "modal": true,
+            "preview_session": {
+              "script": "scripts/chassis/ethercat_column_test.py",
+              "function": "column_panel_session",
+              "params": [
+                {
+                  "name": "interface",
+                  "type": "str",
+                  "source": "variable",
+                  "value": "column_ethercat_interface"
+                },
+                {
+                  "name": "settings",
+                  "type": "dict",
+                  "source": "variable",
+                  "value": "column_ethercat_station"
+                },
+                {
+                  "name": "test",
+                  "type": "str",
+                  "source": "value",
+                  "value": "lower"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -245,6 +245,92 @@ def _session_measured(s):
     return md
 
 
+def _num(v):
+    """数字友好显示：整数去掉小数点，其余原样。"""
+    try:
+        f = float(v)
+        return int(f) if f == int(f) else f
+    except (TypeError, ValueError):
+        return v
+
+
+def _fmt_bounds(lower, upper, expected=None):
+    """把（下限, 上限）格式化：等值 '= x'、范围 '[a, b]'、单边 '≥ a' / '≤ b'。"""
+    if lower is not None and upper is not None:
+        if lower == upper:
+            return "= {}".format(_num(lower))
+        return "[{}, {}]".format(_num(lower), _num(upper))
+    if lower is not None:
+        return "≥ {}".format(_num(lower))
+    if upper is not None:
+        return "≤ {}".format(_num(upper))
+    if expected not in (None, ""):
+        return str(expected)
+    return ""
+
+
+def _threshold_text(r):
+    """报告“阈值”列：取测量行的上限/下限范围（Measurement 与 Loop 通用）。
+
+    优先 measurements 的 lower/upper；缺失时回退 Loop 各会话的实测范围或期望值。
+    """
+    parts = []
+    for row in (r.get("measurements") or []):
+        txt = _fmt_bounds(row.get("lower"), row.get("upper"), row.get("expected"))
+        if txt:
+            parts.append(txt)
+    if not parts:
+        for s in (r.get("sessions") or []):
+            md = s.get("measured")
+            if isinstance(md, dict) and (md.get("lower") is not None or md.get("upper") is not None):
+                txt = _fmt_bounds(md.get("lower"), md.get("upper"), md.get("expected"))
+            else:
+                exp = s.get("expected")
+                if isinstance(exp, dict) and exp:
+                    txt = "；".join(str(v) for v in exp.values())
+                else:
+                    txt = str(exp) if exp not in (None, "") else ""
+            if txt:
+                parts.append(txt)
+    # 去重（连续重复的同一阈值只显示一次）
+    uniq = []
+    for p in parts:
+        if not uniq or uniq[-1] != p:
+            uniq.append(p)
+    return "；".join(uniq)
+
+
+def _actual_value(r):
+    """报告“实际值”列：优先取结构化实测值，缺失时回退用例详情文本。
+
+    优先级：measurements（测量项 value）→ payload（Action 返回 dict）
+    → sessions（Loop 各会话实测）→ detail。
+    """
+    measurements = r.get("measurements")
+    if measurements:
+        parts = []
+        for row in measurements:
+            v = row.get("value")
+            if v is None:
+                continue
+            name = row.get("name", "")
+            if name and name not in ("value", "return"):
+                parts.append("{}={}".format(name, _fmt_calib_value(v)))
+            else:
+                parts.append(_fmt_calib_value(v))
+        if parts:
+            return "；".join(parts)
+    payload = r.get("payload")
+    if isinstance(payload, dict) and payload:
+        return "；".join("{}={}".format(k, _fmt_calib_value(v)) for k, v in payload.items())
+    sessions = r.get("sessions")
+    if sessions:
+        parts = [_fmt_calib_value(_session_measured(s)) for s in sessions]
+        if parts:
+            return "；".join(parts)
+    return r.get("detail") or ""
+
+
 def _logo_data_uri():
     """读取公司 logo 并转成 data URI，保证报告单文件离线打开也能显示。"""
     try:
@@ -341,6 +427,13 @@ body { margin: 0; background: #edf2f7; color: #25364a;
 .exec-pct { font-size: 11px; color: #78879a; margin-top: 3px; }
 .result-title { margin: 24px 0 10px; padding-left: 11px; border-left: 5px solid #2d8fd5;
                 color: #17324a; font-size: 19px; }
+.group-head { margin: 24px 0 10px; padding-left: 11px; border-left: 5px solid #2d8fd5;
+              color: #17324a; font-size: 19px; }
+.group-badge { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 12px;
+               margin-left: 10px; vertical-align: 3px; }
+.group-badge.ok { color: #159a5b; background: #e6f6ee; }
+.group-badge.fail { color: #c0392b; background: #fdecec; }
+.group-badge.skip { color: #78879a; background: #f0f3f7; }
 table.detail { border-collapse: collapse; width: 100%; background: #fff;
                border: 1px solid #dbe4ee; border-radius: 10px; overflow: hidden; }
 table.detail th, table.detail td { border: 1px solid #e7edf3; padding: 8px;
@@ -372,11 +465,6 @@ class ReportBuilder:
         is_final = bool((plan.settings or {}).get("is_final", False))
         line_label = "总装线" if is_final else "分装线"
         report_title = "{} {}检测报告".format(plan.name or "未命名计划", line_label).strip()
-        logo_uri = _logo_data_uri()
-        if logo_uri:
-            logo_html = "<img class='logo' src='{}' alt='ZIONEER'>".format(logo_uri)
-        else:
-            logo_html = "<span class='logo-text'>ZIONEER</span>"
 
         total = len(results)
         passed = sum(1 for r in results if r.get("passed") is True)
@@ -390,25 +478,22 @@ class ReportBuilder:
         overall_text = "通过" if overall else "不通过"
         overall_color = "#22a06b" if overall else "#e74c3c"
 
-        rows = []
-        for r in results:
-            status = r.get("state", "")
-            color = {"PASS": "#27ae60", "FAIL": "#e74c3c", "跳过": "#95a5a6",
-                     "超时": "#f39c12", "运行中": "#3498db", "待执行": "#95a5a6"}.get(status, "#333")
-            details = (r.get("detail") or "").replace("\n", "<br/>")
+        # ---- 用例明细（按序列分组，模板组样式） ----
+        groups = _group_by_category(results)
+
+        def _case_sub_rows(r):
+            """用例行下方的子表：payload（参数/值）与 Loop 会话（跨 7 列）。"""
             sub = ""
             if r.get("payload"):
                 payload_sub = "".join(
                     "<tr><td>{}</td><td>{}</td></tr>".format(
-                        html.escape(str(k)),
-                        html.escape(_fmt_calib_value(v)))
-                    for k, v in r["payload"].items()
-                )
-                sub += ("<tr><td colspan='8'><table border='1' cellpadding='4' "
+                        html.escape(str(k)), html.escape(_fmt_calib_value(v)))
+                    for k, v in r["payload"].items())
+                sub += ("<tr><td colspan='7'><table border='1' cellpadding='4' "
                         "style='border-collapse:collapse;width:100%'><tr bgcolor='#eaf3fb'>"
                         "<th>参数</th><th>值</th></tr>{}</table></td></tr>").format(payload_sub)
             if r.get("sessions"):
-                sub_rows = "".join(
+                session_rows = "".join(
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>"
                     "<font color='{}'><b>{}</b></font></td></tr>".format(
                         "{:02d}".format(i + 1),
@@ -418,27 +503,48 @@ class ReportBuilder:
                         html.escape(str(_session_measured(s))),
                         html.escape(str(s.get("detail", ""))),
                         "#27ae60" if s.get("passed") else "#e74c3c",
-                        "PASS" if s.get("passed") else "FAIL"
-                    )
-                    for i, s in enumerate(r["sessions"])
-                )
-                sub = ("<tr><td colspan='8'><table border='1' cellpadding='4' "
-                       "style='border-collapse:collapse;width:100%'><tr bgcolor='#f8f9fa'>"
-                       "<th>#</th><th>名称</th><th>输入</th><th>期望值</th><th>实际值</th>"
-                       "<th>判定</th><th>结果</th></tr>{}</table></td></tr>").format(sub_rows)
-            rows.append(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>"
-                "<td style='color:{}'><b>{}</b></td><td>{:.3f}s</td></tr>{}".format(
-                    r.get("case_no") or r.get("index", ""),
-                    html.escape(r.get("name", "")),
-                    html.escape(r.get("description", "")),
-                    html.escape(r.get("type", "")),
-                    details,
-                    html.escape(r.get("criterion", "")),
-                    color, html.escape(status), r.get("duration", 0.0), sub
-                )
-            )
-        rows_html = "\n".join(rows)
+                        "PASS" if s.get("passed") else "FAIL")
+                    for i, s in enumerate(r["sessions"]))
+                sub += ("<tr><td colspan='7'><table border='1' cellpadding='4' "
+                        "style='border-collapse:collapse;width:100%'><tr bgcolor='#f8f9fa'>"
+                        "<th>#</th><th>名称</th><th>输入</th><th>期望值</th><th>实际值</th>"
+                        "<th>判定</th><th>结果</th></tr>{}</table></td></tr>").format(session_rows)
+            return sub
+
+        detail_blocks = []
+        for cat, g in groups.items():
+            if g["failed"]:
+                badge_cls = "fail"
+                badge_txt = "{} 项 · {} 失败".format(g["total"], g["failed"])
+            elif g["passed"] == 0 and g["skipped"]:
+                badge_cls = "skip"
+                badge_txt = "{} 项 · 全部跳过".format(g["total"])
+            else:
+                badge_cls = "ok"
+                badge_txt = "{} 项 · 全部通过".format(g["total"])
+            case_rows = []
+            for r in g["cases"]:
+                status = r.get("state", "")
+                color = {"PASS": "#27ae60", "FAIL": "#e74c3c", "跳过": "#95a5a6",
+                         "超时": "#f39c12", "运行中": "#3498db", "待执行": "#95a5a6"}.get(status, "#333")
+                case_rows.append(
+                    "<tr><td>{no}</td><td>{name}</td><td>{actual}</td><td>{crit}</td>"
+                    "<td>{thr}</td><td style='color:{color}'><b>{status}</b></td><td>{dur:.3f}s</td></tr>{sub}".format(
+                        no=html.escape(str(r.get("case_no") or r.get("index", ""))),
+                        name=html.escape(str(r.get("name", ""))),
+                        actual=html.escape(str(_actual_value(r))),
+                        crit=html.escape(str(r.get("criterion", ""))),
+                        thr=html.escape(str(_threshold_text(r))),
+                        color=color, status=html.escape(status),
+                        dur=r.get("duration", 0.0), sub=_case_sub_rows(r)))
+            detail_blocks.append(
+                "<h2 class='group-head'>" + html.escape(cat) +
+                "<span class='group-badge " + badge_cls + "'>" + badge_txt + "</span></h2>\n"
+                "<table class='detail'>\n"
+                "<tr><th>用例编号</th><th>测试项</th><th>实际值</th><th>判定条件</th>"
+                "<th>阈值</th><th>结果</th><th>耗时</th></tr>\n"
+                + "\n".join(case_rows) + "\n</table>")
+        detail_html = "\n".join(detail_blocks)
 
         # ---- 检测结论（自动生成） ----
         lead = (
@@ -451,11 +557,7 @@ class ReportBuilder:
                 skipped=skipped, rate=pass_rate)
         )
         if failed:
-            fail_names = "、".join(
-                html.escape(str(r.get("name", "")))
-                for r in results
-                if r.get("passed") is not True and not r.get("skipped"))
-            lead += "失败用例：<b>{}</b>，请现场排查后再放行。".format(fail_names)
+            lead += "存在 <b>{} 项</b>失败，请现场排查。".format(failed)
         else:
             lead += "全部检测通过，无失败项。"
         if skipped:
@@ -463,7 +565,6 @@ class ReportBuilder:
         lead += "检测耗时 <b>{}</b>。".format(_fmt_duration(total_duration))
 
         # ---- 各检测类别结果与占比（按序列分组） ----
-        groups = _group_by_category(results)
         cat_rows = []
         for cat, g in groups.items():
             pct = (float(g["total"]) / total * 100.0) if total else 0.0
@@ -501,7 +602,7 @@ class ReportBuilder:
             "<style>" + _REPORT_CSS + "</style></head>\n<body>\n"
             "<div class='page'>\n"
             "<header class='hero'>\n"
-            "  <div class='hero-left'>" + logo_html + "<div>"
+            "  <div class='hero-left'><div>"
             "<h1>" + html.escape(report_title) + "</h1>"
             "<p>SN：<strong>" + html.escape(str(self.sn or "")) + "</strong></p>"
             "<p>测试时间：" + _now_str() + "</p>"
@@ -526,11 +627,7 @@ class ReportBuilder:
             "    <tbody>\n" + cat_rows_html + "\n</tbody>\n"
             "  </table>\n"
             "</section>\n"
-            "<h2 class='result-title'>用例明细</h2>\n"
-            "<table class='detail'>\n"
-            "<tr><th>测试编号</th><th>名称</th><th>用例描述</th><th>类型</th><th>详情</th>"
-            "<th>判断标准</th><th>状态</th><th>耗时</th></tr>\n" + rows_html + "\n"
-            "</table>\n"
+            "<h2 class='result-title'>用例明细</h2>\n" + detail_html + "\n"
             "<footer>本报告由 " + html.escape(plan.name or "测试上位机") + " 自动生成 · SN：" + html.escape(str(self.sn or "")) + "</footer>\n"
             "</div>\n</body></html>"
         )

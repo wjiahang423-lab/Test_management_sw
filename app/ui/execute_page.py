@@ -23,7 +23,7 @@ from app.ui.brand import make_logo_label
 from app.ui.grid_delegate import GridLineDelegate
 from app.ui.pop_dialog import PopDialog
 
-# 默认工位设置（可在"系统设置→全局基础设置"中修改工位ID/工位名称）
+# 默认工位标题/工位ID（工位名称在【系统设置】修改；工位ID在【计划设置】按计划选择）
 STATION_TITLE = "机器人测试01工位"
 STATION_ID = "01"
 
@@ -364,9 +364,13 @@ class ExecutePage:
                     int(round(base * self._font_scale)), self._overall_color))
 
     def refresh_station_title(self):
-        """根据全局设置刷新顶部工位标题，并同步工位ID到运行时上下文（供脚本/上报使用）。"""
+        """刷新顶部工位标题，并把当前计划的工位ID同步到运行时上下文（供脚本/上报使用）。"""
         name = (self.settings.station_name if self.settings else "") or STATION_TITLE
-        station_id = (self.settings.station_id if self.settings else "") or STATION_ID
+        station_id = ""
+        if self.plan is not None:
+            station_id = str((self.plan.settings or {}).get("station_id", "") or "").strip()
+        if not station_id:
+            station_id = STATION_ID
         if getattr(self, "ui", None) is not None and hasattr(self.ui, "label_title"):
             self.ui.label_title.setText(name)
         if self.ctx is not None:
@@ -460,6 +464,7 @@ class ExecutePage:
             self.ctx.set_sn("")
             self._update_sn_display()
             self._update_batch()
+            self.refresh_station_title()
             self._load_tree()
             self.append_log("已加载测试计划：{}（{} 条用例）".format(plan.name, plan.total_cases))
             self.set_overall("待机中", "#95a5a6")
@@ -566,6 +571,7 @@ class ExecutePage:
         self.ctx.set_sn("")
         self._update_sn_display()
         self._run_start_time = time.time()
+        self.refresh_station_title()
         try:
             self._build_engine()
             self.engine.wait_sn = False  # SN 由脚本通过 set_sn_to_Panel 输入

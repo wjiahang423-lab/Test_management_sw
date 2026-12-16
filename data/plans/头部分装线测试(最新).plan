@@ -138,6 +138,36 @@
                 "type": "str",
                 "value": "0",
                 "source": "value"
+              },
+              {
+                "name": "backend",
+                "type": "str",
+                "value": "auto",
+                "source": "value"
+              },
+              {
+                "name": "device_index",
+                "type": "str",
+                "value": "0",
+                "source": "value"
+              },
+              {
+                "name": "device_type",
+                "type": "str",
+                "value": "ZCAN_USBCANFD_200U",
+                "source": "value"
+              },
+              {
+                "name": "libpath",
+                "type": "str",
+                "value": "",
+                "source": "value"
+              },
+              {
+                "name": "bitrate",
+                "type": "str",
+                "value": "1000000",
+                "source": "value"
               }
             ],
             "returns": [
@@ -222,7 +252,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -267,7 +297,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -320,7 +350,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -365,7 +395,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -841,7 +871,7 @@
           "type": "pop",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "检查机械限位",
           "config": {
@@ -1037,7 +1067,7 @@
           "type": "delay",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -1112,7 +1142,7 @@
           "type": "delay",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -1579,7 +1609,7 @@
           "type": "delay",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {
@@ -1654,7 +1684,7 @@
           "type": "delay",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "",
           "config": {

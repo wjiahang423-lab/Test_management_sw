@@ -17,7 +17,6 @@ datas = [
     (os.path.join(ARM, "jog_panel.py"), "scripts/arm"),
     (os.path.join(ARM, "arm_interface.yaml"), "scripts/arm"),
     (os.path.join(ARM, "motion_interface.yaml"), "scripts/arm"),
-    (os.path.join(ARM, "cit_items.xml"), "scripts/arm"),
     (os.path.join(ARM, "components_config.yaml"), "scripts/arm"),
 ]
 cv2_datas, cv2_binaries, cv2_hiddenimports = collect_all("cv2")

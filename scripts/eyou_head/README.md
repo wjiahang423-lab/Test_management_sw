@@ -4,7 +4,12 @@
 
 ## 测试函数
 
-- `test_connect(channel=0)`：连接 CAN 总线，返回 `bool`。
+- `test_connect(channel=0, backend="auto", device_index=0, device_type="", libpath="", bitrate=1000000)`：
+  连接 CAN 总线，返回 `bool`。
+  - `backend`：`auto`（先创芯后 ZLG）/ `cx`（只用创芯）/ `zlg`（只用 ZLG）
+  - `device_index`：同型号多台设备时的序号，从 0 开始
+  - `device_type`：ZLG 型号名，默认 `ZCAN_USBCANFD_200U`
+  - `libpath`：ZLG 动态库目录，留空用程序自带 `library/`
 - `test_close()`：关闭 CAN 总线，返回 `bool`。
 - `test_scan_nodes()`：扫描总线节点，返回节点数量。
 - `test_read_sn_(node=None)`：读取两个节点的 `0x2082` 并写入面板 SN。
@@ -113,6 +118,17 @@ SDO 地址支持 `0x1008`、`"0x1018:04"` 和 `"0x1018/04"` 写法。
 
 ## CAN 适配器
 
-优先使用创芯 USB-CANFD（`USB_CAN_FD_Driver/libcontrolcanfd.so`），
+默认优先使用创芯 USB-CANFD（`USB_CAN_FD_Driver/libcontrolcanfd.so`），
 找不到设备时回退 ZLG（`library/` + `zlgcan`）。设备为
 `04d8:0053`，Linux 下需要 udev 权限规则。
+
+计划里的「连接CAN / 头部关节通信」用例可以通过参数直接选择设备：
+
+| 参数 | 取值 | 说明 |
+| --- | --- | --- |
+| `backend` | `auto` / `cx` / `zlg` | auto=先创芯后 ZLG；cx=只用创芯；zlg=只用 ZLG |
+| `device_index` | `0`、`1`… | 同型号多台设备时的序号 |
+| `device_type` | 如 `ZCAN_USBCANFD_200U` | ZLG 型号名 |
+| `libpath` | 目录或空 | ZLG 动态库目录 |
+| `channel` | `0` / `1` | CAN 通道 |
+| `bitrate` | `1000000` | 波特率 |

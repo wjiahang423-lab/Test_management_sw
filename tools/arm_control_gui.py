@@ -3,11 +3,11 @@
 """机械臂运控控制台（PyQt5）。
 
 本地运行，通过 SSH 连接 arm_interface.yaml 里配置的机器人：
-- 启动/停止运控栈（默认 ~/mc/install，接口见 motion_interface.yaml）；
+- 启动/停止运控栈（/opt/zioneer，接口见 motion_interface.yaml）；
 - 读取 14 轴位置；
 - 复位-回零位、正方向小角度校验、恢复小角度前原位；
 - 发送双臂关节目标；
-- 执行 CIT 项或任意 ROS 命令。
+- 执行任意 ROS 命令。
 """
 
 import os
@@ -149,7 +149,6 @@ class MainWindow(QtWidgets.QMainWindow):
         sys.excepthook = self._exception_hook
         arm_driver.driver.output_callback = self.emitter.text.emit
 
-        self._load_cit_items()
         self._load_interface_info()
         self._refresh_ui_state()
         self.log("控制台已就绪；机器人 %s" % self._host)
@@ -214,15 +213,8 @@ class MainWindow(QtWidgets.QMainWindow):
         form_state.addRow("运控软件", self.lbl_motion_state)
         left.addWidget(box_state)
 
-        box_cmd = QtWidgets.QGroupBox("CIT / ROS 指令")
+        box_cmd = QtWidgets.QGroupBox("ROS 指令")
         v = QtWidgets.QVBoxLayout(box_cmd)
-        row = QtWidgets.QHBoxLayout()
-        self.cmb_cit = QtWidgets.QComboBox()
-        self.cmb_cit.setMinimumWidth(260)
-        self.btn_cit = QtWidgets.QPushButton("执行 CIT 项")
-        row.addWidget(self.cmb_cit, 1)
-        row.addWidget(self.btn_cit)
-        v.addLayout(row)
         row_cmd = QtWidgets.QHBoxLayout()
         self.ed_cmd = QtWidgets.QPlainTextEdit()
         self.ed_cmd.setPlaceholderText(
@@ -383,7 +375,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.btn_restore.clicked.connect(self._restore)
         self.btn_greetings.clicked.connect(self._greetings)
         self.btn_task.clicked.connect(self._run_named_task)
-        self.btn_cit.clicked.connect(self._run_cit)
         self.btn_cmd.clicked.connect(self._run_command)
         self.btn_fill.clicked.connect(self._fill_target_from_positions)
         self.btn_send.clicked.connect(self._send_target)
@@ -412,17 +403,8 @@ class MainWindow(QtWidgets.QMainWindow):
             dev.get("user", "zioneer"), dev.get("host", "192.168.88.20"),
             dev.get("port", 22))
         self.lbl_host.setText(self._host)
-        self.lbl_setup.setText(str(motion.get("setup", "~/mc/install/setup.bash")))
+        self.lbl_setup.setText(str(motion.get("setup", "/opt/zioneer/motion-control/setup.bash")))
         self.lbl_action.setText(str(motion.get("action_name", "/zioneer/mc/action")))
-
-    def _load_cit_items(self):
-        try:
-            items = arm_driver.driver.cit_items()
-        except Exception as exc:
-            self.log("读取 CIT 配置失败：%s" % exc)
-            return
-        for item_id, item in sorted(items.items()):
-            self.cmb_cit.addItem("%s  %s" % (item_id, item.get("name", "")), item_id)
 
     def _populate_instructions(self):
         for index, item in enumerate(self._instructions):
@@ -488,7 +470,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.btn_restore.setEnabled(not busy and self.motion_started)
         self.btn_greetings.setEnabled(not busy and self.motion_started)
         self.btn_task.setEnabled(not busy and self.motion_started)
-        self.btn_cit.setEnabled(not busy and self.cmb_cit.count() > 0)
         self.btn_cmd.setEnabled(not busy)
         self.btn_fill.setEnabled(not busy and self.motion_started)
         self.btn_send.setEnabled(not busy and self.motion_started)
@@ -811,23 +792,6 @@ class MainWindow(QtWidgets.QMainWindow):
                     exc, "\n".join(details))) from exc
 
         self._run_task(label, work)
-
-    def _run_cit(self):
-        item_id = self.cmb_cit.currentData()
-        if not item_id:
-            return
-        item = arm_driver.driver.cit_item(item_id)
-        timeout = max(float(self.spin_timeout.value()),
-                      float(item.get("timeout_ms") or 0) / 1000.0)
-
-        def fn():
-            text = arm_driver.driver.run_cit_item(item_id, timeout=timeout + 15.0)
-            return (text or "").strip()[-800:]
-
-        command = item.get("command") or ""
-        is_action = "ros2 action send_goal" in command or "ros2_node_action_client" in command
-        runner = self._run_action if is_action else self._run_task
-        runner("CIT %s" % item_id, fn)
 
     def _run_command(self):
         command = self.ed_cmd.toPlainText().strip()

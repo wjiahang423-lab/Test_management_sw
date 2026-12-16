@@ -9,8 +9,9 @@
 # scripts/arm/motion_interface.yaml 中的配置。
 
 master:
-  # 主站启动命令；${etherkit_bin}、${precheck_config} 会被 arm_interface.yaml
-  # 的 master.etherkit_bin / master.precheck_config 替换。
+  # 当前机器人由 systemd 自启动 zioneer-etherkit.service，默认不再由上位机启动。
+  # 仅在需要手动启动时使用；${etherkit_bin}、${precheck_config} 会被
+  # arm_interface.yaml 的 master.etherkit_bin / master.precheck_config 替换。
   command: "sudo ${etherkit_bin} -n ${precheck_config}"
   check_command: "pgrep -af '[z]ioneer_etherkit'"
 
@@ -22,7 +23,7 @@ servo:
   enable_timeout_s: 120
 
 motion:
-  # 运控栈三层启动命令
+  # 运控栈三层启动命令（192.168.88.20：/opt/zioneer 部署）
   servo_command: "ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node"
-  controller_command: "python3 hw_controller_manager.py"
+  controller_command: "ros2 run servo2plan hw_controller_manager.py"
   app_command: "stdbuf -oL -eL ros2 run mc_task_manager robot_app"

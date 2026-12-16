@@ -313,67 +313,51 @@ def http_add(a: int, b: int) -&gt; dict:
 有传递依赖的包要把依赖一起放进去。</p>
 
 <h2>八、逐用例 JSON 数据上报</h2>
-<p>在【计划设置 → 逐用例 JSON 数据上报】勾选「启动」并填写<b>上报接口地址</b>后，
+<p>在【计划设置 → 测试结果上报（JSON）】勾选「启用」并填写<b>上报接口地址</b>后，
 每轮测试结束会自动把<b>每个测试用例的结果</b>以 JSON POST 到服务器存储。</p>
 <table>
 <tr bgcolor='#f8f9fa'><th>项</th><th>说明</th></tr>
+<tr><td>产线ID / 工位ID / 产品系列ID</td><td>在本计划的【计划设置】中<b>下拉选择</b>（不再在系统设置中配置）。选项来自
+<code>config/interface_options.yaml</code>，现场可直接改该文件增删；分别对应上报字段 <code>lineId</code> / <code>stationId</code> / <code>seriesId</code>。</td></tr>
 <tr><td>上报密钥</td><td>由<b>测试脚本</b>从产品/服务器获取后调用 <code>set_upload_key(key)</code> 回填，上报报文的 <code>key</code> 字段自动关联该值；脚本未回填时回退使用计划设置里的 <code>json_upload_key</code>。</td></tr>
 <tr><td>上报时机</td><td>一轮测试全部结束后统一 POST 一次；上传成功/失败均写入执行日志，失败不影响本地流程。</td></tr>
+<tr><td>日志文件</td><td><code>log_file</code> 仅在检测失败（<code>detResult=1</code>）且日志文件存在时随表单上传。</td></tr>
 </table>
-<h3>7.1 报文结构（test_time 为毫秒级）</h3>
+<h3>7.1 报文结构（det_data，真实 JSON 对象）</h3>
 <pre>{
   "key": "密钥",
-  "sn": "SN号",
-  "batch": "批次号",
-  "test_time": "2026-08-18 16:11:27.123",
+  "lineId": 101,
+  "stationId": 1,
+  "productSn": "SN号",
+  "batchId": 1001,
+  "detTime": "2026-08-18 16:11:27",
+  "deviceId": 0,
+  "seriesId": 2,
+  "detResult": 1,
+  "dtcCode": "E1001",
+  "caseNum": 10,
+  "passNum": 9,
+  "failNum": 1,
   "records": [
     {
-      "test_time": "2026-08-18 16:11:27.123",
-      "batch": "批次号",
-      "sn": "SN号",
-      "case_name": "用例名称",
-      "type": "measurement",
-      "status": "PASS",
-      "value": 12.2,
-      "expected": "11~13",
-      "threshold_upper": 13.0,
-      "threshold_lower": 11.0
-    },
-    {
-      "test_time": "2026-08-18 16:11:27.123",
-      "batch": "批次号",
-      "sn": "SN号",
-      "case_name": "002_Orin状态读取",
-      "type": "loop",
-      "status": "FAIL",
-      "value": null,
-      "expected": null,
-      "threshold_upper": null,
-      "threshold_lower": null,
-      "list": [
-        {"name": "板卡硬件检查", "status": "PASS", "value": "ok",
-         "expected": "code=0, msg=ok", "threshold_upper": null,
-         "threshold_lower": null, "message": "判定详情"}
-      ]
+      "caseId": "1-1",
+      "caseName": "电压测量",
+      "category": "measurement",
+      "standard": {"lower": 11, "upper": 13},
+      "actualInput": {"values": [12.2]},
+      "result": 0,
+      "durationMs": 500,
+      "testTime": "2026-08-18 16:11:27",
+      "deviceId": 0
     }
-  ]
+  ],
+  "isFinal": false,
+  "finalBom": []
 }</pre>
-<p><code>records</code> 每个测试用例一条，都带 <code>type</code>（用例类型）与 <code>status</code>（PASS/FAIL/跳过）：
-Measurement 每个「返回项」一条；<b>Loop 父节点一条 + <code>list</code> 子项数组</b>（子项含 name/status/value/expected/上下限/message）；
-其它类型一条（实际值取结果状态）。加字段的位置见软件说明文档 11.3 小节。</p>
-
-<h3>7.2 阈值（上下限）取值规则 —— 固定值</h3>
-<table>
-<tr bgcolor='#f8f9fa'><th>阈值写法</th><th>threshold_upper</th><th>threshold_lower</th></tr>
-<tr><td>单值固定值：<code>5</code>、<code>100</code>（等于判定）</td><td>5 / 100</td><td>5 / 100</td></tr>
-<tr><td>范围：<code>11~13</code> 或 <code>11,13</code></td><td>13</td><td>11</td></tr>
-<tr><td>大于：<code>200</code></td><td>（空）</td><td>200</td></tr>
-<tr><td>小于：<code>0.5</code></td><td>0.5</td><td>（空）</td></tr>
-<tr><td>非数值（<code>pass</code>/<code>fail</code>/<code>OK</code> 等）</td><td>（空）</td><td>（空）</td></tr>
-</table>
-<div class="note"><b>Loop 阈值提示</b>：YAML <code>expected</code> 里写数值即固定值（上下限相同），写 <code>20~30</code>
-/ <code>20,30</code> 即范围；非数值文本（如 <code>pass</code>）上下限为空，实际值按该文本上报。</div>
-
+<p><code>records</code> 每个执行的用例一条（跳过用例不入库），<code>category</code> 为
+<code>action/delay/pop/measurement/loop</code>；Loop 可能含 <code>curveData</code>，
+Action 返回 dict 时其 <code>extrinsic/intrinsic/parameters</code> 键会附加到记录顶层。
+详细字段与判定规则见《服务器对接接口文档》。</p>
 <h2>九、脚本编写注意事项</h2>
 <ul>
 <li>脚本必须是可被 Python 导入的 <code>.py</code> 文件，无语法错误、无未安装的第三方依赖。</li>

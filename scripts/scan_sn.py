@@ -17,21 +17,51 @@ from PyQt5.QtWidgets import (
 )
 
 
+def _normalize_rule(start_letter="", sn_length=0, max_length=0):
+    """规范化 SN 校验规则：起始字母、精确长度、最大长度。"""
+    start_letter = str(start_letter or "").strip()
+    sn_length = max(0, _toint(sn_length, 0))
+    max_length = max(0, _toint(max_length, 0))
+    return start_letter, sn_length, max_length
+
+
+def _validate_sn(sn, start_letter="", sn_length=0, max_length=0):
+    """按规则校验 SN，返回 (是否通过, 错误信息)。"""
+    sn = str(sn or "").strip()
+    if not sn:
+        return False, "未输入SN码"
+    if start_letter:
+        if not sn.upper().startswith(start_letter.upper()):
+            return False, "SN码必须以“{}”开头（当前: {}）".format(start_letter, sn)
+    if sn_length > 0 and len(sn) != sn_length:
+        return False, "SN码长度必须为 {} 位（当前 {} 位）".format(sn_length, len(sn))
+    if max_length > 0 and len(sn) > max_length:
+        return False, "SN码长度不能超过 {} 位（当前 {} 位）".format(max_length, len(sn))
+    return True, ""
+
+
 class _SNRunner(QObject):
     """在 GUI 线程创建并运行 SN 输入对话框（跨线程安全桥接）。"""
 
-    def __init__(self, prompt, auto_confirm=False, close_timeout_s=0):
+    def __init__(self, prompt, auto_confirm=False, close_timeout_s=0,
+                 start_letter="", sn_length=0, max_length=0):
         super().__init__()
         self.prompt = prompt
         self.auto_confirm = auto_confirm
         self.close_timeout_s = close_timeout_s
+        self.start_letter = start_letter
+        self.sn_length = sn_length
+        self.max_length = max_length
         self.sn = ""
         self.accepted = False
 
     @pyqtSlot()
     def run(self):
         dlg = SNInputDialog(prompt=self.prompt, auto_confirm=self.auto_confirm,
-                            close_timeout_s=self.close_timeout_s)
+                            close_timeout_s=self.close_timeout_s,
+                            start_letter=self.start_letter,
+                            sn_length=self.sn_length,
+                            max_length=self.max_length)
         self.accepted = False
         if dlg.exec_() == QDialog.Accepted:
             self.sn = dlg.get_sn()
@@ -62,7 +92,7 @@ class SNInputDialog(QDialog):
     abort_requested = pyqtSignal()
 
     def __init__(self, parent=None, prompt="请扫描或输入SN码:", auto_confirm=False,
-                 close_timeout_s=0):
+                 close_timeout_s=0, start_letter="", sn_length=0, max_length=0):
         super().__init__(parent)
         self.setWindowTitle("SN码扫描")
         self.setFixedSize(820, 580)          # 高度略增以容纳菜单栏
@@ -73,6 +103,8 @@ class SNInputDialog(QDialog):
         self._auto_confirm = auto_confirm
         self._close_timeout_s = max(0, int(close_timeout_s or 0))
         self._left_s = self._close_timeout_s
+        self._start_letter, self._sn_length, self._max_length = _normalize_rule(
+            start_letter, sn_length, max_length)
         self._build_ui(prompt)
 
     def set_max_windowsize(self, size):
@@ -98,6 +130,12 @@ class SNInputDialog(QDialog):
         prompt_label = QLabel(prompt)
         prompt_label.setStyleSheet("font-size: 15px; font-weight: bold;")
         main_layout.addWidget(prompt_label)
+
+        rule_hint = self._rule_hint()
+        if rule_hint:
+            hint_label = QLabel(rule_hint)
+            hint_label.setStyleSheet("color: #555555; font-size: 13px;")
+            main_layout.addWidget(hint_label)
 
         self._sn_input = QLineEdit()
         self._sn_input.setPlaceholderText("请扫描SN码或手动输入后按回车...")
@@ -148,13 +186,26 @@ class SNInputDialog(QDialog):
         # 初始焦点置于输入框，方便直接扫描
         self._sn_input.setFocus()
 
+    def _rule_hint(self) -> str:
+        parts = []
+        if self._start_letter:
+            parts.append("以“{}”开头".format(self._start_letter))
+        if self._sn_length > 0:
+            parts.append("长度为 {} 位".format(self._sn_length))
+        elif self._max_length > 0:
+            parts.append("长度不超过 {} 位".format(self._max_length))
+        return "规则：" + "，".join(parts) if parts else ""
+
     def _on_submit(self) -> None:
-        """提交SN码"""
+        """提交SN码，并按规则校验"""
         sn = self._sn_input.text().strip()
-        if sn:
-            self._sn = sn
-            self.sn_received.emit(sn)
-            self.accept()
+        ok, msg = _validate_sn(sn, self._start_letter, self._sn_length, self._max_length)
+        if not ok:
+            self._status_label.setText(msg)
+            return
+        self._sn = sn
+        self.sn_received.emit(sn)
+        self.accept()
 
     def _schedule_auto(self) -> None:
         """扫码枪把条码敲入输入框后，文字停止变化约0.4秒即自动点“确认”。"""
@@ -206,7 +257,8 @@ class SNScanner:
         self._dialog = None
         self._app = None
 
-    def get_sn_sync(self, prompt="请扫描或输入SN码:", auto_confirm=False, close_timeout_s=0) -> str:
+    def get_sn_sync(self, prompt="请扫描或输入SN码:", auto_confirm=False, close_timeout_s=0,
+                    start_letter="", sn_length=0, max_length=0) -> str:
         app = QApplication.instance()
         if app is None:
             app = QApplication(sys.argv)
@@ -216,14 +268,21 @@ class SNScanner:
         if QThread.currentThread() is main_thread:
             # 已在 GUI 线程：直接显示对话框
             dialog = SNInputDialog(prompt=prompt, auto_confirm=auto_confirm,
-                                   close_timeout_s=close_timeout_s)
+                                   close_timeout_s=close_timeout_s,
+                                   start_letter=start_letter,
+                                   sn_length=sn_length,
+                                   max_length=max_length)
             self._dialog = dialog
             if dialog.exec_() == QDialog.Accepted:
                 return dialog.get_sn()
             return ""
 
         # 引擎工作线程：把对话框委托到 GUI 线程执行（避免跨线程创建 Qt 窗口导致崩溃）
-        runner = _SNRunner(prompt, auto_confirm=auto_confirm, close_timeout_s=close_timeout_s)
+        runner = _SNRunner(prompt, auto_confirm=auto_confirm,
+                           close_timeout_s=close_timeout_s,
+                           start_letter=start_letter,
+                           sn_length=sn_length,
+                           max_length=max_length)
         runner.moveToThread(main_thread)
         QMetaObject.invokeMethod(runner, "run", Qt.BlockingQueuedConnection)
         self._dialog = runner
@@ -261,6 +320,13 @@ def scan_sn(params: dict = None, **kwargs) -> dict:
     # 扫码等待超时秒数（0 = 不限时，等用户操作）
     close_timeout_s = _toint(p.get("scan_timeout_s", 0), 0)
 
+    # SN 规则：起始字母 / 精确长度 / 最大长度
+    start_letter, sn_length, max_length = _normalize_rule(
+        p.get("start_letter", ""),
+        p.get("sn_length", p.get("length", 0)),
+        p.get("max_length", 0),
+    )
+
     if soft_trigger:
         try:
             import nls_trigger
@@ -284,7 +350,10 @@ def scan_sn(params: dict = None, **kwargs) -> dict:
     else:
         try:
             sn = _scanner.get_sn_sync(prompt, auto_confirm=auto_confirm,
-                                      close_timeout_s=close_timeout_s)
+                                      close_timeout_s=close_timeout_s,
+                                      start_letter=start_letter,
+                                      sn_length=sn_length,
+                                      max_length=max_length)
             # 设置sn到面板
             set_sn_to_Panel(sn)
         except Exception as e:
@@ -292,6 +361,11 @@ def scan_sn(params: dict = None, **kwargs) -> dict:
 
     if not sn:
         return {"sn": "", "success": False, "message": "未输入SN码"}
+
+    ok, msg = _validate_sn(sn, start_letter, sn_length, max_length)
+    if not ok:
+        print(f"[SN扫描] 规则校验失败: {msg}")
+        return {"sn": "", "success": False, "message": msg}
 
     print(f"[SN扫描] 扫描成功: {sn}")
     return {"sn": sn, "success": True, "message": f"SN码: {sn}"}
@@ -308,7 +382,26 @@ def report_robot_status(temperature=25.5, current=1.2, voltage=12.3, battery=87)
     set_robot_battery(battery)
     return {"ok": True}
 
-scan = scan_sn
+def scan(params: dict = None, start_letter: str = "", sn_length: int = 0,
+         max_length: int = 0, **kwargs) -> dict:
+    """带规则的 SN 扫描。
+
+    示例：
+        scan(start_letter="A", sn_length=12)      # 必须以 A 开头且正好 12 位
+        scan(start_letter="A", max_length=20)     # 必须以 A 开头且不超过 20 位
+        scan({"start_letter": "B", "sn_length": 10})
+    """
+    p = dict(params or {})
+    p.update(kwargs)
+    if start_letter:
+        p["start_letter"] = start_letter
+    if sn_length:
+        p["sn_length"] = sn_length
+    if max_length:
+        p["max_length"] = max_length
+    return scan_sn(p)
+
+
 scan_loop = scan_sn_for_loop
 
 

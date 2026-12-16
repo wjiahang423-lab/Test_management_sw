@@ -24,12 +24,13 @@ device:
   user: zioneer
   password: "123"
   sudo_password: "123"
-  # 运控环境包装器（与 CIT 测试项同一套环境：ROS_LOCALHOST_ONLY=1 / DOMAIN=0）
-  mc_run: "~/script/mc_run.sh"
+  # 旧版 CIT/mc_run.sh 已不再使用；运控环境由 motion_interface.yaml 的
+  # ros_setup / servo_setup / setup 三个 setup.bash 提供。
+  mc_run: ""
   connect_timeout: 6.0        # SSH 建链超时（秒）
   cmd_timeout: 30.0           # 单条命令默认超时（秒），调用方一般会显式给更大的值
 
-# ────────────────────────────── ROS 接口 ──────────────────────────────
+# ────────────────────────────── ROS 接口 ─2026-11-11之后不在使用─────────────────────────────
 ros:
   action: /zioneer/mc/action
   action_type: mc_task_msgs/action/ArmTask
@@ -47,18 +48,13 @@ ros:
   # 任务客户端命令行（%s = 任务名）
   action_client: "ros2 run mc_task_manager ros2_node_action_client %s"
 
-  # CIT / 运控任务名
-  cit_items:
-    small_angle: "mc.arm.small_angle"
-    home: "mc.jiyi1.home"
-
   # /mc/robot_status 里的安全字段名
   status_fields:
     estop: "estop_active"
     safety_door: "safety_door_open"
     obstacle: "obstacle_stop"
 
-  # 话题模板（{arm} 会被替换成 left/right）
+  # 话题模板（{arm} 会被替换成 left/right）2026-11-11之后不在使用
   topics:
     # 实际话题名是 /mc/left_arm/...、/mc/right_arm/...，不是 /mc/left/...
     joint_states: "/mc/{arm}_arm/joint_states"
@@ -83,9 +79,10 @@ ros:
     manual: 2
     teach: 3
 
-  # 健康检查期望值（自检用；不同机型请按实际改）
+  # 健康检查期望值（自检用；按 2026-11 实际 ENI 核对）
+  # 18 = 2 × FCE1100 + 14 × ROKAE + 2 × TC600E（腰/头）
   expect:
-    slaves: 15          # 1 个 HUB + 14 个伺服
+    slaves: 18
     nodes: 16           # 运控栈在线节点数下限
 
 # ────────────────────────────── 关节 / 从站 ──────────────────────────────
@@ -223,7 +220,7 @@ master:
 
 # ─────────────────────────── 运控程序启停接口 ───────────────────────────
 # 运控栈（安装目录、启动命令、就绪关键字、等待关节状态等）单独放在
-# motion_interface.yaml，便于在 ~/install 与 ~/mc/install 之间切换。
+# motion_interface.yaml；192.168.88.20 统一使用 /opt/zioneer/motion-control。2026-11-11之后
 # arm_driver.py 会加载该文件；本文件里不再重复运控参数。
 motion_interface: "motion_interface.yaml"
 
@@ -289,7 +286,8 @@ shared_memory:
     temperature:   {offset: 32, type: uint16}
     bus_voltage:   {offset: 34, type: uint16}
     current_input: {offset: 40, type: int16}
-    # 头部 18/19 的共享内存布局与手臂不同：实际位置在从站块内偏移 2
+    # 头部 H1/H2(18/19) 的共享内存布局与手臂不同：位置字段位于从站块内
+    # 偏移 19，且没有手臂那样的 72 字节 TxPDO 头（tx_offset=0），现场已验证
     head_position: {offset: 19, type: int32, tx_offset: 0}
   # 关节名 -> 共享内存从站下标（左 L1..L7=1..7，右 R1..R7=8..14）
   joints:
@@ -374,8 +372,8 @@ thresholds:
   temperature_max_c: 75          # 关节温度上限
   bus_voltage_min_v: 44.0        # 母线电压下限（正常 ~49 V）
   bus_voltage_max_v: 52.0
-  torque_sensor_min: 2200        # 力传感器原始值正常范围
-  torque_sensor_max: 2800
+  torque_sensor_min: 2150        # 力传感器原始值正常范围
+  torque_sensor_max: 2850
   zero_align_tol_rad: 0.02       # 零位对齐容差
   zero_write_tol_counts: 200     # 写零后残余 counts
   home_tol_rad: 0.03             # 归零容差
@@ -384,6 +382,6 @@ thresholds:
   speed_min_rad_s: 0.10          # 运动峰值速度下限
   repeatability_max_rad: 0.02    # 往返到位峰峰值上限
   nodes_min: 11                  # 在线节点数下限
-  slaves_expect: 15              # 从站数期望
+  slaves_expect: 18              # 从站数期望（2 FCE + 14 ROKAE + 2 TC600E）
   teach_run_mode: 3              # 示教生效时的 run_mode
   collision_ok: 0                # 无碰撞时的 collision_state

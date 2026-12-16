@@ -86,7 +86,7 @@
 - 存储模式：local（本地存储）/ remote（远程 MES 上报）
 - 批次名称、日志目录、报告目录；连续循环开关（continuous，详见 3.6 执行模式）
 - 远程文件存储：启用后把 HTML 报告与日志文件以 multipart 上传到指定服务器地址；上传内容可选 both/report_only/log_only，策略可选 always/on_failure
-- 逐用例 JSON 上报：启用后按用例逐条上报（含普通用例、测量项、Loop 子项列表）；可配置上报地址、上报密钥（key）、产品系列 series_id、是否总装线 is_final（总装线上报 BOM 清单 bom_list）
+- 逐用例 JSON 上报：启用后按用例逐条上报（含普通用例、测量项、Loop 子项列表）；可配置上报地址、上报密钥（key）、产线 line_id / 工位 station_id / 产品系列 series_id（三项均为下拉选择，选项来自 config/interface_options.yaml）、是否总装线 is_final（总装线上报 BOM 清单 bom_list）
 - MES 服务器地址、交互接口
 - 服务器用户名/密码（HTTP 基本认证，用于远程上报鉴权）
 - Token 认证（use_token_auth）：配置登录接口 login_url、登录用户名/密码、Token 请求头字段 token_header（默认 Authorization）与前缀 token_prefix（默认 Bearer）；启用后上报前先登录获取 Token 并置于请求头，与基本认证可叠加
@@ -170,8 +170,8 @@
 1. 管理页/执行页字体大小、执行页小字号
 2. 测试整体执行速度调节（延时系数统一缩放）
 3. 统计清零密码（默认 0000）
-4. 工位 ID、工位名称（同步显示在执行页顶部标题并对接上报）
-5. 产线ID（lineId）、报告保留天数、待上报数据保留天数
+4. 工位名称（显示在执行页顶部标题；工位ID/产线ID/产品系列ID 已移至【计划设置】按计划下拉选择）
+5. 报告保留天数、待上报数据保留天数
 6. 执行页是否显示机器人状态栏（温度/电流/电压/电池）
 7. Pop 弹窗设置：宽度、高度、字体大小、背景色
 

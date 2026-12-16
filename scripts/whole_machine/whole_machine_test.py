@@ -135,7 +135,8 @@ def _read_counts(part, axis, stream=None):
         item = (frame.get("joints") or {}).get(name) if frame else None
         if not item:
             raise _arm_driver.ArmDriverError("共享内存中无头部 %s 数据" % name)
-        # 头部 TxPDO 布局与手臂不同：位置在从站块内偏移 2
+        # 头部 TxPDO 布局与手臂不同：head_position 位于从站块内偏移 19，
+        # 不带手臂的 72 字节 TxPDO 头（tx_offset=0），现场直接 CSP 已验证
         return int(item.get("head_position", item["position"]))
     _axis_no, phys, _cpr, _rev = _axis_meta(part, axis)
     return _read_sdo(phys, 0x6064, "int32")

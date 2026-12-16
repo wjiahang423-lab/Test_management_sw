@@ -36,4 +36,5 @@ Thumbs.db
 .vscode/
 *.swp
 *.bak
+*.bak-*
 *.docx

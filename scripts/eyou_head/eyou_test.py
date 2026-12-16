@@ -12,9 +12,36 @@ _spec.loader.exec_module(_mod)
 driver = _mod.driver
 import test_api
 
-def test_connect(channel=0):
-    """连接 CAN 总线，成功返回 bool。"""
-    return bool(driver.connect(channel=channel))
+def test_connect(channel=0, backend="auto", device_index=0,
+                 device_type="", libpath="", bitrate=1000000):
+    """连接 CAN 总线，成功返回 bool。
+
+    backend     : auto / cx / zlg，选择使用的 CAN 设备类型
+    device_index: 同型号多台设备时的序号（从 0 开始）
+    device_type : ZLG 型号名，默认 ZCAN_USBCANFD_200U
+    libpath     : ZLG 动态库目录，留空用程序自带 library/
+    bitrate     : 波特率，默认 1_000_000
+    """
+    try:
+        ok = bool(driver.connect(
+            channel=int(channel),
+            bitrate=int(bitrate),
+            libpath=(str(libpath).strip() or None),
+            device_index=int(device_index),
+            driver=str(backend or "auto").strip().lower(),
+            device_type=(str(device_type).strip() or None),
+        ))
+        test_api.log("CAN 连接：backend=%s device_index=%s channel=%s "
+                     "device_type=%s -> %s" % (
+                         backend, device_index, channel,
+                         device_type or "默认", ok))
+        if not ok:
+            test_api.log("CAN 连接原因：%s" % (getattr(driver, "last_error", "") or "未知"))
+        return ok
+    except Exception as exc:
+        test_api.log("CAN 连接异常：%s" % exc)
+        return False
+
 def test_close():
     """关闭 CAN 总线，成功返回 bool。"""
     return bool(driver.close())

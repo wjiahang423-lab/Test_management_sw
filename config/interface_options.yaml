@@ -1,0 +1,21 @@
+# 计划设置 → 测试结果上报（JSON）下拉选项
+#
+# 现场如需增删选项，直接改本文件后重新打开【计划设置】即可生效。
+# 每项格式：label 为界面显示文字，value 为实际写入计划/上报的数值（统一按整数解析）。
+
+line_id:
+  - {label: 头部分装线, value: 101}
+  - {label: 腰部分装线, value: 102}
+  - {label: 总装, value: 104}
+  - {label: 底盘分装线, value: 103}
+  - {label: 手臂分装线, value: 105}
+
+station_id:
+  - {label: 工位1, value: 1}
+  - {label: 工位2, value: 2}
+
+series_id:
+  - {label: 质检, value: 1}
+  - {label: 小睦商服, value: 2}
+  - {label: 预留1, value: 3}
+  - {label: 预留2, value: 4}

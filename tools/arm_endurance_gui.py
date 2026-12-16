@@ -43,7 +43,8 @@ import arm_test  # noqa: E402
 import shared_memory  # noqa: E402
 
 from endurance_ui import (  # noqa: E402
-    EnduranceUiMixin, ThresholdDialog, UI_CONFIG, META_MOVE_REL_DIR)
+    EnduranceUiMixin, ThresholdDialog, UI_CONFIG, META_MOVE_REL_DIR,
+    META_MOVE_DISPLAY)
 
 Qt = QtCore.Qt
 # 打包后数据/log 放到可执行文件旁边，避免写入 PyInstaller 临时目录。
@@ -1271,7 +1272,7 @@ class MainWindow(EnduranceUiMixin, QtWidgets.QMainWindow):
         else:
             self._append_log("动作目录中没有可用的左右臂 MetaMove YAML")
             self.lbl_action_info.setText(
-                "没有读取到可用的左右臂动作。目录：~/%s/。" % META_MOVE_REL_DIR)
+                "没有读取到可用的左右臂动作。目录：%s/。" % META_MOVE_DISPLAY)
         for item in skipped:
             self._append_log("已跳过动作 %s" % item)
 

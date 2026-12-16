@@ -3,7 +3,34 @@ import json
 import os
 import threading
 from . import syslog
-from .paths import SETTINGS_FILE, DEFAULT_CLEAR_PASSWORD
+from .paths import BASE_DIR, SETTINGS_FILE, DEFAULT_CLEAR_PASSWORD
+
+_BATTERY_DEFAULTS = {
+    "enabled": True,
+    "host": "192.168.88.20",
+    "user": "zioneer",
+    "password": "123",
+    "ssh_port": 22,
+    "topic": "/zioneer/agv/battery",
+    "interval_s": 60,
+}
+
+
+def _battery_defaults_from_config():
+    """读取 config/endurance_ui.yaml 中的 battery 默认值（找不到则用内置默认）。"""
+    values = dict(_BATTERY_DEFAULTS)
+    try:
+        import yaml
+        path = os.path.join(BASE_DIR, "config", "endurance_ui.yaml")
+        with open(path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        section = data.get("battery") or {}
+        for key in values:
+            if key in section and section[key] is not None:
+                values[key] = section[key]
+    except Exception:
+        pass
+    return values
 
 
 class SettingsManager:
@@ -15,6 +42,7 @@ class SettingsManager:
         self.exec_small_font = 20
         self.speed_factor = 1.0
         self.clear_password = DEFAULT_CLEAR_PASSWORD
+        # station_id / line_id 仅为兼容旧 settings.json 保留；界面配置已移至【计划设置】
         self.station_id = "01"
         self.station_name = "机器人测试01工位"
         self.report_retention_days = 1  # HTML报告保留天数，默认1天（只保留当天）
@@ -26,6 +54,15 @@ class SettingsManager:
         self.pop_height = 440
         self.pop_font_size = 30
         self.pop_bg_color = "#b8c0c4"
+        # 机器人电量接口（ROS2 话题，经 SSH 从 192.168.88.20 读取）
+        battery = _battery_defaults_from_config()
+        self.battery_enabled = bool(battery["enabled"])
+        self.battery_host = str(battery["host"])
+        self.battery_user = str(battery["user"])
+        self.battery_password = str(battery["password"])
+        self.battery_ssh_port = int(battery["ssh_port"])
+        self.battery_topic = str(battery["topic"])
+        self.battery_interval_s = int(battery["interval_s"])
         self.load()
 
     def load(self):
@@ -50,6 +87,13 @@ class SettingsManager:
                 self.pop_height = int(data.get("pop_height", self.pop_height))
                 self.pop_font_size = int(data.get("pop_font_size", self.pop_font_size))
                 self.pop_bg_color = str(data.get("pop_bg_color", self.pop_bg_color))
+                self.battery_enabled = bool(data.get("battery_enabled", self.battery_enabled))
+                self.battery_host = str(data.get("battery_host", self.battery_host))
+                self.battery_user = str(data.get("battery_user", self.battery_user))
+                self.battery_password = str(data.get("battery_password", self.battery_password))
+                self.battery_ssh_port = int(data.get("battery_ssh_port", self.battery_ssh_port))
+                self.battery_topic = str(data.get("battery_topic", self.battery_topic))
+                self.battery_interval_s = int(data.get("battery_interval_s", self.battery_interval_s))
             except Exception:
                 syslog.exception("读取全局设置失败：{}".format(self._file))
 
@@ -71,6 +115,13 @@ class SettingsManager:
                 "pop_height": self.pop_height,
                 "pop_font_size": self.pop_font_size,
                 "pop_bg_color": self.pop_bg_color,
+                "battery_enabled": self.battery_enabled,
+                "battery_host": self.battery_host,
+                "battery_user": self.battery_user,
+                "battery_password": self.battery_password,
+                "battery_ssh_port": self.battery_ssh_port,
+                "battery_topic": self.battery_topic,
+                "battery_interval_s": self.battery_interval_s,
             }
             try:
                 os.makedirs(os.path.dirname(self._file), exist_ok=True)
@@ -114,6 +165,20 @@ class SettingsManager:
                     color = str(kwargs["pop_bg_color"]).strip()
                     if color:
                         self.pop_bg_color = color
+                if "battery_enabled" in kwargs:
+                    self.battery_enabled = bool(kwargs["battery_enabled"])
+                if "battery_host" in kwargs:
+                    self.battery_host = str(kwargs["battery_host"]).strip() or self.battery_host
+                if "battery_user" in kwargs:
+                    self.battery_user = str(kwargs["battery_user"]).strip() or self.battery_user
+                if "battery_password" in kwargs:
+                    self.battery_password = str(kwargs["battery_password"])
+                if "battery_ssh_port" in kwargs:
+                    self.battery_ssh_port = max(1, min(65535, int(kwargs["battery_ssh_port"])))
+                if "battery_topic" in kwargs:
+                    self.battery_topic = str(kwargs["battery_topic"]).strip() or self.battery_topic
+                if "battery_interval_s" in kwargs:
+                    self.battery_interval_s = max(10, min(3600, int(kwargs["battery_interval_s"])))
                 self.save()
             except Exception:
                 syslog.exception("更新全局设置失败")

@@ -67,6 +67,15 @@ DEFAULT_ANGLE_LIMIT_DEG = 90.0
 DEFAULT_PP_DEG_S = 5.0
 DEFAULT_PP_ACC_DEG_S2 = 20.0
 
+
+def _log(message):
+    """优先写入测试软件日志；独立运行时打印到终端。"""
+    try:
+        import test_api
+        test_api.log(str(message))
+    except Exception:
+        print(message)
+
 # 意优手册 3.1 操作时序：上电到使能 T1>5s，T2=500ms，T3>500ms。
 # 20ms 的连发会让驱动器停在“等待打开伺服使能”（状态字 0x0333）。
 ENABLE_STEP_DELAY = 0.6
@@ -119,35 +128,56 @@ class EyouDriver:
         self.bus = None
         self.joints = {}
         self.zero = {}
+        self.last_error = ""
 
     def connect(self, channel=DEFAULT_CHANNEL, bitrate=DEFAULT_BITRATE,
-                libpath=None, device_index=DEFAULT_DEVICE_INDEX, driver="auto"):
+                libpath=None, device_index=DEFAULT_DEVICE_INDEX, driver="auto",
+                device_type=None):
         """打开 CAN 总线并启动 CANopen 节点。
 
-        默认优先使用头部工位的创芯 USB-CANFD（libcontrolcanfd.so）；
-        找不到设备时再回退到 ZLG（zlgcan）。
+        driver="auto"：先创芯 USB-CANFD，失败后回退 ZLG；
+        driver="cx"  ：只用创芯；driver="zlg"：只用 ZLG。
+        device_type   ：ZLG 型号名（如 ZCAN_USBCANFD_200U），为空用默认型号。
         """
+        backend = str(driver or "auto").strip().lower()
+        if backend not in ("auto", "cx", "zlg"):
+            self.last_error = "driver 只能是 auto/cx/zlg，收到 %r" % driver
+            _log("EtherCAT/CAN 连接失败：" + self.last_error)
+            return False
         try:
             self.close()
+            self.last_error = ""
             ch = int(channel)
-            if driver in ("auto", "cx") and _CxDevice is not None:
+            bitrate = int(bitrate)
+            device_index = int(device_index)
+            if backend in ("auto", "cx") and _CxDevice is not None:
                 try:
                     self.bus = _CxBus(ch, bitrate, device_index)
-                except Exception:
+                    _log("CAN 已连接：创芯 USB-CANFD（device_index=%d, channel=%d）"
+                         % (device_index, ch))
+                except Exception as exc:
                     self.bus = None
-                    if driver == "cx":
+                    self.last_error = "创芯打开失败：%s" % exc
+                    if backend == "cx":
                         raise
             if self.bus is None:
                 if can is None or ZCanBus is None:
+                    self.last_error = "ZLG 不可用：缺少 python-can 或 zlgcan"
+                    _log("CAN 连接失败：" + self.last_error)
                     return False
                 path = libpath or _default_library()
+                zlg_type = ZCANDeviceType.ZCAN_USBCANFD_200U
+                if device_type:
+                    zlg_type = getattr(ZCANDeviceType, str(device_type).strip(), zlg_type)
                 cfg = {"bitrate": bitrate, "chl_type": ZCanChlType.CAN, "resistance": 1}
                 self.bus = ZCanBus(
                     libpath=path,
-                    device_type=ZCANDeviceType.ZCAN_USBCANFD_200U,
+                    device_type=zlg_type,
                     device_index=device_index,
                     configs=[dict(cfg), dict(cfg)],
                 )
+                _log("CAN 已连接：ZLG %s（device_index=%d, channel=%d）"
+                     % (getattr(zlg_type, "name", zlg_type), device_index, ch))
             if isinstance(self.bus, _CxBus):
                 message = _CxMessage(0x000, False,
                                      bytes([0x01, 0x00, 0, 0, 0, 0, 0, 0]), ch)
@@ -162,7 +192,9 @@ class EyouDriver:
             self.bus.send(message, timeout=0.05)
             self.channel = ch
             return True
-        except Exception:
+        except Exception as exc:
+            self.last_error = str(exc)
+            _log("CAN 连接失败：%s" % exc)
             self.close()
             return False
 

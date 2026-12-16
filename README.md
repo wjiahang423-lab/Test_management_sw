@@ -141,6 +141,7 @@ tar -xzf /tmp/eol_app_update.tar.gz -C ~/eol
 cp -a ~/eol.bak-$TAG/data ~/eol/data    # 恢复现场数据
 rm -f ~/eol/data/logs/.prev_crash
 chmod +x ~/eol/EOL
+sudo setcap cap_net_raw,cap_net_admin+ep ~/eol/EOL   # EtherCAT 需要；替换二进制后必做
 sudo systemctl start getty@tty1         # 重新启动 kiosk
 ```
 
@@ -150,7 +151,11 @@ sudo systemctl start getty@tty1         # 重新启动 kiosk
 ps -ef | grep /home/user/eol/EOL | grep -v grep
 systemctl is-active getty@tty1
 lsusb | grep 04d8
+getcap ~/eol/EOL                         # 应输出 cap_net_admin,cap_net_raw=ep
+grep CapEff /proc/$(pgrep -f /home/user/eol/EOL)/status   # 应含 3000
 ```
+
+> 注意：setcap 必须在启动 EOL 之前执行；已在运行的进程不会获得新能力，改完要重启 kiosk。缺少该能力时，用例 2 会报 `could not open interface enp1s0`。
 
 ## 3. 计划中的脚本路径规则（不用改路径）
 
@@ -243,6 +248,7 @@ TAG=<要回滚到的备份后缀>
 sudo systemctl stop getty@tty1
 mv ~/eol ~/eol.failed-$TAG
 mv ~/eol.bak-$TAG ~/eol
+sudo setcap cap_net_raw,cap_net_admin+ep ~/eol/EOL
 sudo systemctl start getty@tty1
 ```
 

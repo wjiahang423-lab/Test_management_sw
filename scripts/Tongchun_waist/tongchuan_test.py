@@ -8,7 +8,7 @@ from tongchuan_driver import driver
 
 
 
-def test_connect(interface="enp2s0", sudo_password="zhengjijicheng"):
+def test_connect(interface="enp2s0", sudo_password="081214"):
     """网络连接，成功返回 bool。"""
     return bool(driver.connect(interface, sudo_password))
 

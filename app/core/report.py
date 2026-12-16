@@ -1,4 +1,5 @@
 """HTML report generation and result persistence (local or remote)."""
+import base64
 import datetime
 import html
 import json
@@ -7,7 +8,7 @@ import threading
 import time
 
 from . import syslog
-from .paths import LOGS_DIR, REPORTS_DIR
+from .paths import LOGO_FILE, LOGS_DIR, REPORTS_DIR
 
 # 待上报数据缓存目录
 PENDING_UPLOAD_DIR = os.path.join(os.path.dirname(REPORTS_DIR), "pending_uploads")
@@ -244,6 +245,118 @@ def _session_measured(s):
     return md
 
 
+def _logo_data_uri():
+    """读取公司 logo 并转成 data URI，保证报告单文件离线打开也能显示。"""
+    try:
+        with open(LOGO_FILE, "rb") as f:
+            encoded = base64.b64encode(f.read()).decode("ascii")
+        return "data:image/png;base64,{}".format(encoded)
+    except Exception:
+        return ""
+
+
+def _fmt_duration(seconds):
+    """把秒数格式化为可读耗时：小于 60 秒显示“X.X 秒”，否则“X 分 Y 秒”。"""
+    seconds = float(seconds or 0.0)
+    if seconds < 60:
+        return "{:.1f} 秒".format(seconds)
+    minutes = int(seconds // 60)
+    return "{} 分 {:.0f} 秒".format(minutes, seconds - minutes * 60)
+
+
+def _group_by_category(results):
+    """按“序列（seq_name）”对结果分组统计；缺失时回退“未分组”。
+
+    返回 OrderedDict: {类别名: {total, passed, failed, skipped, cases}}。
+    """
+    from collections import OrderedDict
+    groups = OrderedDict()
+    for r in results:
+        key = (r.get("seq_name") or "").strip() or "未分组"
+        g = groups.get(key)
+        if g is None:
+            g = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "cases": []}
+            groups[key] = g
+        g["total"] += 1
+        g["cases"].append(r)
+        if r.get("skipped"):
+            g["skipped"] += 1
+        elif r.get("passed") is True:
+            g["passed"] += 1
+        else:
+            g["failed"] += 1
+    return groups
+
+
+_REPORT_CSS = """
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #edf2f7; color: #25364a;
+       font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+.page { max-width: 1160px; margin: 0 auto; padding: 28px; }
+.hero { background: #102234; color: #fff; border-radius: 16px; padding: 26px 30px;
+        display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.hero-left { display: flex; align-items: center; gap: 20px; }
+.logo { height: 56px; background: #fff; border-radius: 10px; padding: 8px 12px; }
+.logo-text { font-size: 30px; font-weight: bold; color: #fff; letter-spacing: 2px; }
+.hero h1 { margin: 0 0 8px; font-size: 27px; }
+.hero p { margin: 5px 0; color: #c6d4e3; font-size: 14px; }
+.hero p strong { color: #fff; }
+.verdict { border-radius: 999px; padding: 12px 24px; font-size: 22px; font-weight: 700;
+           white-space: nowrap; color: #fff; }
+.exec-summary { background: #fff; border: 1px solid #dbe4ee; border-radius: 16px;
+                padding: 22px 24px; margin: 18px 0 20px; }
+.exec-summary h2 { margin: 0 0 6px; font-size: 21px; color: #17324a;
+                   display: flex; align-items: center; gap: 10px; }
+.exec-summary h2::before { content: ""; width: 5px; height: 22px; border-radius: 3px;
+                           background: #2d8fd5; }
+.exec-lead { font-size: 14px; line-height: 1.85; color: #44566c; margin: 10px 0 18px; }
+.exec-lead b { color: #17324a; }
+.exec-lead-tag { display: inline-block; background: #e6f6ee; color: #159a5b;
+  border-radius: 999px; padding: 2px 11px; font-size: 12px; font-weight: 700; margin-right: 7px; }
+.exec-lead-tag.fail { background: #fdecec; color: #c0392b; }
+.exec-kpi { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.exec-kpi > div { background: #f6f8fb; border: 1px solid #e3ebf3; border-radius: 11px;
+                  padding: 13px 12px; text-align: center; }
+.exec-kpi small { display: block; color: #78879a; font-size: 11px; margin-bottom: 7px; }
+.exec-kpi strong { font-size: 19px; color: #17324a; letter-spacing: -.01em; }
+.exec-kpi .exec-good { color: #159a5b; }
+.exec-kpi .exec-bad { color: #c0392b; }
+.exec-kpi .exec-split { font-size: 13px; font-weight: 600; }
+.exec-sub { font-size: 14px; font-weight: 700; color: #17324a; margin: 22px 0 10px;
+            padding-left: 10px; border-left: 3px solid #9dc9e8; }
+.exec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.exec-table th { background: #f0f5fa; color: #5b6b7e; font-weight: 600; text-align: left;
+                 padding: 9px 12px; border-bottom: 1px solid #dbe4ee; }
+.exec-table td { padding: 9px 12px; border-bottom: 1px solid #edf1f6; color: #44566c; }
+.exec-table td.num { text-align: center; font-variant-numeric: tabular-nums; }
+.exec-table tr.exec-total td { font-weight: 700; color: #17324a; background: #f6f8fb; }
+.exec-ok { color: #159a5b; font-weight: 600; }
+.exec-fail { color: #c0392b; font-weight: 600; }
+.exec-zero { color: #9aa8b8; }
+.exec-bar-cell { width: 30%; }
+.exec-bar { height: 8px; border-radius: 5px; background: #e9eef4; overflow: hidden; }
+.exec-bar i { display: block; height: 100%; border-radius: 5px; background: #2d8fd5; }
+.exec-bar.alt i { background: #159a5b; }
+.exec-pct { font-size: 11px; color: #78879a; margin-top: 3px; }
+.result-title { margin: 24px 0 10px; padding-left: 11px; border-left: 5px solid #2d8fd5;
+                color: #17324a; font-size: 19px; }
+table.detail { border-collapse: collapse; width: 100%; background: #fff;
+               border: 1px solid #dbe4ee; border-radius: 10px; overflow: hidden; }
+table.detail th, table.detail td { border: 1px solid #e7edf3; padding: 8px;
+                                   text-align: left; font-size: 13px; }
+table.detail th { background: #f8f9fa; }
+footer { color: #7c8794; font-size: 12px; text-align: center; margin: 24px 0 4px; }
+@media (max-width: 900px) { .exec-kpi { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 720px) {
+  .exec-kpi { grid-template-columns: repeat(2, 1fr); }
+  .hero { display: block; }
+  .verdict { display: inline-block; margin-top: 14px; }
+  .exec-bar-cell { width: 22%; }
+}
+"""
+
+
 class ReportBuilder:
     def __init__(self, plan, context, results, sn=None, speed=1.0):
         self.plan = plan
@@ -254,14 +367,31 @@ class ReportBuilder:
 
     def build_html(self):
         plan = self.plan
-        title = "测试报告 - {}".format(html.escape(plan.name or "未命名计划"))
-        total = len(self.results)
-        passed = sum(1 for r in self.results if r.get("passed") is True)
-        skipped = sum(1 for r in self.results if r.get("skipped"))
+        # 延时用例仅用于流程等待，不在报告中展示，也不计入统计
+        results = [r for r in self.results if r.get("type") != "delay"]
+        is_final = bool((plan.settings or {}).get("is_final", False))
+        line_label = "总装线" if is_final else "分装线"
+        report_title = "{} {}检测报告".format(plan.name or "未命名计划", line_label).strip()
+        logo_uri = _logo_data_uri()
+        if logo_uri:
+            logo_html = "<img class='logo' src='{}' alt='ZIONEER'>".format(logo_uri)
+        else:
+            logo_html = "<span class='logo-text'>ZIONEER</span>"
+
+        total = len(results)
+        passed = sum(1 for r in results if r.get("passed") is True)
+        skipped = sum(1 for r in results if r.get("skipped"))
         failed = total - passed - skipped
+        executed = total - skipped
+        pass_rate = (float(passed) / executed * 100.0) if executed else 0.0
+        total_duration = sum(float(r.get("duration") or 0.0) for r in results)
+
+        overall = self.context.get_overall()
+        overall_text = "通过" if overall else "不通过"
+        overall_color = "#22a06b" if overall else "#e74c3c"
 
         rows = []
-        for r in self.results:
+        for r in results:
             status = r.get("state", "")
             color = {"PASS": "#27ae60", "FAIL": "#e74c3c", "跳过": "#95a5a6",
                      "超时": "#f39c12", "运行中": "#3498db", "待执行": "#95a5a6"}.get(status, "#333")
@@ -310,40 +440,99 @@ class ReportBuilder:
             )
         rows_html = "\n".join(rows)
 
-        overall = self.context.get_overall()
-        overall_text = "PASS" if overall else "FAIL"
-        overall_color = "#27ae60" if overall else "#e74c3c"
+        # ---- 检测结论（自动生成） ----
+        lead = (
+            "本次 <b>{sn}</b> {plan} 共 <b>{total} 项</b>检测，"
+            "通过 <b>{passed} 项</b>、失败 <b>{failed} 项</b>、跳过 <b>{skipped} 项</b>，"
+            "通过率 <b>{rate:.1f}%</b>。".format(
+                sn=html.escape(str(self.sn or "")),
+                plan=html.escape(plan.name or ""),
+                total=total, passed=passed, failed=failed,
+                skipped=skipped, rate=pass_rate)
+        )
+        if failed:
+            fail_names = "、".join(
+                html.escape(str(r.get("name", "")))
+                for r in results
+                if r.get("passed") is not True and not r.get("skipped"))
+            lead += "失败用例：<b>{}</b>，请现场排查后再放行。".format(fail_names)
+        else:
+            lead += "全部检测通过，无失败项。"
+        if skipped:
+            lead += "另有 <b>{} 项</b>标记跳过，未计入通过率。".format(skipped)
+        lead += "检测耗时 <b>{}</b>。".format(_fmt_duration(total_duration))
 
-        html_doc = """<!DOCTYPE html>
-<html lang="zh">
-<head><meta charset="UTF-8">
-<title>{title}</title>
-<style>
- body {{ font-family: "Microsoft YaHei", sans-serif; margin: 24px; color: #333; }}
- h1 {{ color: #2c5aa0; }}
- table {{ border-collapse: collapse; width: 100%; margin-top: 12px; }}
- th, td {{ border: 1px solid #e1e4e8; padding: 8px; text-align: left; font-size: 13px; }}
- th {{ background: #f8f9fa; }}
- .overall {{ font-size: 22px; font-weight: bold; }}
- .sn {{ font-size: 18px; color: #2c5aa0; font-weight: bold; }}
- .stat {{ margin-top: 8px; font-size: 14px; }}
-</style></head>
-<body>
-<h1>{title}</h1>
-<p>生成时间：{time}</p>
-<p>计划名称：{plan_name}</p>
-<p class="sn">SN：{sn}</p>
-<p class="overall" style="color:{overall_color}">总体结果：{overall_text}</p>
-<p class="stat">总用例：{total} ｜ 通过：{passed} ｜ 失败：{failed} ｜ 跳过：{skipped}</p>
-<table>
-<tr><th>测试编号</th><th>名称</th><th>用例描述</th><th>类型</th><th>详情</th><th>判断标准</th><th>状态</th><th>耗时</th></tr>
-{rows}
-</table>
-</body></html>""".format(
-            title=title, time=_now_str(), plan_name=html.escape(plan.name or ""),
-            sn=html.escape(str(self.sn or "")), overall_color=overall_color,
-            overall_text=overall_text, total=total, passed=passed, failed=failed,
-            skipped=skipped, rows=rows_html
+        # ---- 各检测类别结果与占比（按序列分组） ----
+        groups = _group_by_category(results)
+        cat_rows = []
+        for cat, g in groups.items():
+            pct = (float(g["total"]) / total * 100.0) if total else 0.0
+            cat_rows.append(
+                "<tr><td>{cat}</td><td class='num'>{total}</td>"
+                "<td class='num exec-ok'>{passed}</td>"
+                "<td class='num {fcls}'>{failed}</td>"
+                "<td class='num {scls}'>{skipped}</td>"
+                "<td class='exec-bar-cell'><div class='exec-bar'><i style='width:{pct:.1f}%'></i></div>"
+                "<div class='exec-pct'>{pct:.1f}%</div></td></tr>".format(
+                    cat=html.escape(cat), total=g["total"], passed=g["passed"],
+                    fcls="exec-fail" if g["failed"] else "exec-zero", failed=g["failed"],
+                    scls="exec-zero" if g["skipped"] else "", skipped=g["skipped"],
+                    pct=pct))
+        cat_rows.append(
+            "<tr class='exec-total'><td>合计</td><td class='num'>{total}</td>"
+            "<td class='num exec-ok'>{passed}</td>"
+            "<td class='num {fcls}'>{failed}</td>"
+            "<td class='num {scls}'>{skipped}</td>"
+            "<td class='exec-bar-cell'><div class='exec-bar'><i style='width:100%'></i></div>"
+            "<div class='exec-pct'>{rate:.1f}% 通过</div></td></tr>".format(
+                total=total, passed=passed,
+                fcls="exec-fail" if failed else "exec-zero", failed=failed,
+                scls="exec-zero" if skipped else "", skipped=skipped,
+                rate=pass_rate))
+        cat_rows_html = "\n".join(cat_rows)
+
+        tag_cls = "" if overall else " fail"
+        kpi_cls = "exec-good" if overall else "exec-bad"
+        n_cat = len(groups)
+
+        html_doc = (
+            "<!DOCTYPE html>\n<html lang='zh'>\n<head><meta charset='UTF-8'>\n"
+            "<title>" + html.escape(report_title) + "</title>\n"
+            "<style>" + _REPORT_CSS + "</style></head>\n<body>\n"
+            "<div class='page'>\n"
+            "<header class='hero'>\n"
+            "  <div class='hero-left'>" + logo_html + "<div>"
+            "<h1>" + html.escape(report_title) + "</h1>"
+            "<p>SN：<strong>" + html.escape(str(self.sn or "")) + "</strong></p>"
+            "<p>测试时间：" + _now_str() + "</p>"
+            "</div></div>\n"
+            "  <div class='verdict' style='background:" + overall_color + "'>" + overall_text + "</div>\n"
+            "</header>\n"
+            "<section class='exec-summary'>\n"
+            "  <h2>检测结论摘要</h2>\n"
+            "  <p class='exec-lead'><span class='exec-lead-tag" + tag_cls + "'>结论：" + overall_text + "</span>" + lead + "</p>\n"
+            "  <div class='exec-kpi'>\n"
+            "    <div><small>总体结论</small><strong class='" + kpi_cls + "'>" + overall_text + "</strong></div>\n"
+            "    <div><small>检测总项数</small><strong>" + str(total) + "</strong></div>\n"
+            "    <div><small>通过率</small><strong class='" + kpi_cls + "'>" + "{:.1f}%".format(pass_rate) + "</strong></div>\n"
+            "    <div><small>通过 / 失败 / 跳过</small><strong class='exec-split'>" + "{} / {} / {}".format(passed, failed, skipped) + "</strong></div>\n"
+            "    <div><small>检测耗时</small><strong>" + _fmt_duration(total_duration) + "</strong></div>\n"
+            "    <div><small>检测类别</small><strong>" + str(n_cat) + "</strong></div>\n"
+            "  </div>\n"
+            "  <div class='exec-sub'>各检测类别结果与占比</div>\n"
+            "  <table class='exec-table'>\n"
+            "    <thead><tr><th>检测类别</th><th class='num'>项数</th><th class='num'>通过</th>"
+            "<th class='num'>失败</th><th class='num'>跳过</th><th class='exec-bar-cell'>占比</th></tr></thead>\n"
+            "    <tbody>\n" + cat_rows_html + "\n</tbody>\n"
+            "  </table>\n"
+            "</section>\n"
+            "<h2 class='result-title'>用例明细</h2>\n"
+            "<table class='detail'>\n"
+            "<tr><th>测试编号</th><th>名称</th><th>用例描述</th><th>类型</th><th>详情</th>"
+            "<th>判断标准</th><th>状态</th><th>耗时</th></tr>\n" + rows_html + "\n"
+            "</table>\n"
+            "<footer>本报告由 " + html.escape(plan.name or "测试上位机") + " 自动生成 · SN：" + html.escape(str(self.sn or "")) + "</footer>\n"
+            "</div>\n</body></html>"
         )
         return html_doc
 
@@ -719,13 +908,13 @@ def send_json_cases(plan, context, results, sn=None, log_path=None, run_log=None
 
     det_data 结构（字段类型见 V1.4 4.1 表）：
       {
-        "lineId": long,           # 产线ID（系统设置）
-        "stationId": long,        # 工位ID
+        "lineId": long,           # 产线ID（计划设置下拉）
+        "stationId": long,        # 工位ID（计划设置下拉）
         "productSn": string,      # 产品SN
         "batchId": long,          # 批次编号（来自plan.settings.batch）
         "detTime": string,        # 检测时间 yyyy-MM-dd HH:mm:ss
         "deviceId": long,         # 检测终端ID（预留，暂为空）
-        "seriesId": long,         # 产品系列ID（计划设置）
+        "seriesId": long,         # 产品系列ID（计划设置下拉）
         "detResult": int,         # 0=正常，1=异常
         "dtcCode": string,        # 故障码（异常时填写）
         "caseNum": int,           # 用例数量
@@ -747,20 +936,10 @@ def send_json_cases(plan, context, results, sn=None, log_path=None, run_log=None
     # 密钥来源
     key = (context.get_upload_key() if context is not None else "") or settings.get("json_upload_key", "")
 
-    # 从系统设置获取 lineId（产线ID）
-    from .settings_manager import settings_manager
-    line_id_str = getattr(settings_manager, 'line_id', '')
-    try:
-        line_id = int(line_id_str) if line_id_str else 0
-    except (ValueError, TypeError):
-        line_id = 0
-
-    # 从计划设置获取 seriesId 和 isFinal
-    series_id_str = settings.get("series_id", "")
-    try:
-        series_id = int(series_id_str) if series_id_str else 0
-    except (ValueError, TypeError):
-        series_id = 0
+    # 产线ID / 工位ID / 产品系列ID 均来自当前计划设置（下拉选项）
+    line_id = _to_int(settings.get("line_id", ""))
+    station_id = _to_int(settings.get("station_id", ""))
+    series_id = _to_int(settings.get("series_id", ""))
     is_final = bool(settings.get("is_final", False))
 
     # 时间
@@ -790,7 +969,7 @@ def send_json_cases(plan, context, results, sn=None, log_path=None, run_log=None
     # 构建 det_data
     det_data = {
         "lineId": line_id,
-        "stationId": int(context.get_station_id()) if context is not None and context.get_station_id() else 0,
+        "stationId": station_id,
         "productSn": sn or "",
         "batchId": _parse_batch_id(settings.get("batch", "")),
         "detTime": det_time,
@@ -816,14 +995,19 @@ def send_json_cases(plan, context, results, sn=None, log_path=None, run_log=None
                       run_log=run_log)
 
 
-def _parse_batch_id(batch_str):
-    """尝试将 batch 字符串解析为 long，失败则返回 0。"""
-    if not batch_str:
+def _to_int(value):
+    """把设置项解析为整数，空值/非法值返回 0。"""
+    if value is None or value == "":
         return 0
     try:
-        return int(batch_str)
+        return int(value)
     except (ValueError, TypeError):
         return 0
+
+
+def _parse_batch_id(batch_str):
+    """尝试将 batch 字符串解析为 long，失败则返回 0。"""
+    return _to_int(batch_str)
 
 
 def _get_last_log_path(plan, sn):
@@ -1015,10 +1199,12 @@ def send_remote_report(plan, context, results, sn=None):
         return False, "未配置 MES 服务器地址"
     auth = basic_auth(settings)
     url = interface if interface.startswith("http") else (server.rstrip("/") + "/" + interface.lstrip("/"))
+    station_id = str(settings.get("station_id", "") or
+                     (context.get_station_id() if context is not None else ""))
     payload = {
         "plan": plan.name,
         "sn": sn,
-        "station_id": context.get_station_id() if context is not None else "",
+        "station_id": station_id,
         "overall": bool(context.get_overall()),
         "total": len(results),
         "passed": sum(1 for r in results if r.get("passed") is True),

@@ -86,7 +86,7 @@ def lifter_move(position=80, speed=80, wait_s=10.0, move_timeout=60.0):
     speed = _check_range("速度", speed, *SPEED_RANGE)
     if speed == 0:
         raise ValueError("速度不能为 0")
-    command = "bollardmove %d %d" % (position, speed)
+    command = "bollardmove %d %d" % (position, speed) # 发送指令{bollardmove <位值> <速度>}给升降柱
     wait = min(max(0.0, float(wait_s)), max(0.0, float(move_timeout)))
     _log("[升降柱] 连接 %s:%d，下发：%s，保持连接 %.1fs" % (HOST, PORT, command, wait))
     received = _send_command(command, wait_s=wait)

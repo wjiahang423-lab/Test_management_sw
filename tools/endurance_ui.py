@@ -29,14 +29,19 @@ _DEFAULT_CONFIG = {
         "height": 820,
     },
     "remote": {
-        "meta_move_dir": ("mc/install/mc_meta_tasks/share/mc_meta_tasks/"
-                          "config/meta_move"),
+        "meta_move_dir": ("/opt/zioneer/motion-control/mc_meta_tasks/"
+                          "share/mc_meta_tasks/config/meta_move/jiyi1"),
     },
     "defaults": {
         "speed": 0.30,
         "dwell": 1.0,
         "duration_min": 0.0,
         "countdown_min": 30.0,
+    },
+    "startup": {
+        # 主站/运控由机器人 systemd 服务自启动时保持 false。
+        "start_master": False,
+        "start_motion": False,
     },
     "stall": {
         "enabled": True,
@@ -95,6 +100,8 @@ def load_ui_config():
 
 UI_CONFIG = load_ui_config()
 META_MOVE_REL_DIR = str(UI_CONFIG["remote"]["meta_move_dir"])
+META_MOVE_DISPLAY = (META_MOVE_REL_DIR if META_MOVE_REL_DIR.startswith("/")
+                     else "~/" + META_MOVE_REL_DIR.lstrip("/"))
 
 SOFT_LIMITS_DEG = {
     joint: (math.degrees(lo), math.degrees(hi))
@@ -300,11 +307,15 @@ class EnduranceUiMixin(object):
         grid.addWidget(self.ed_user, 2, 1)
         grid.addWidget(QtWidgets.QLabel("密码"), 3, 0)
         grid.addWidget(self.ed_password, 3, 1)
-        self.chk_master = QtWidgets.QCheckBox("启动 EtherCAT 主站")
+        self.chk_master = QtWidgets.QCheckBox(
+            "启动 EtherCAT 主站（当前版本已自启动，默认不启动）")
         self.chk_enable = QtWidgets.QCheckBox("伺服使能")
-        self.chk_motion = QtWidgets.QCheckBox("启动运控")
-        for chk in (self.chk_master, self.chk_enable, self.chk_motion):
-            chk.setChecked(True)
+        self.chk_motion = QtWidgets.QCheckBox(
+            "启动运控（当前版本由 systemd 自启动，默认不启动）")
+        startup = cfg.get("startup", {})
+        self.chk_master.setChecked(bool(startup.get("start_master", False)))
+        self.chk_enable.setChecked(True)
+        self.chk_motion.setChecked(bool(startup.get("start_motion", False)))
         grid.addWidget(self.chk_master, 4, 0, 1, 2)
         grid.addWidget(self.chk_enable, 5, 0, 1, 2)
         grid.addWidget(self.chk_motion, 6, 0, 1, 2)
@@ -398,7 +409,7 @@ class EnduranceUiMixin(object):
         form_act.addRow("耐久动作", row)
         self.lbl_action_info = QtWidgets.QLabel(
             "未读取动作列表。点击“读取动作列表”从机器人 "
-            "~/%s/ 读取。" % META_MOVE_REL_DIR)
+            "%s/ 读取。" % META_MOVE_DISPLAY)
         self.lbl_action_info.setWordWrap(True)
         self.lbl_action_info.setStyleSheet("color: #666;")
         form_act.addRow(self.lbl_action_info)

@@ -6,12 +6,11 @@
 ```
 scripts/arm/
 ├── arm_interface.yaml  接口数据表（设备地址/关节映射/对象字典/比例/工具命令/阈值）★改这里
-├── motion_interface.yaml  运控程序启动接口（mc/install 路径/命令/就绪判定）★运控改这里
+├── motion_interface.yaml  运控程序启动接口（/opt/zioneer 路径/命令/就绪判定）★运控改这里
 ├── arm_driver.py       底层通信驱动（启动时读取上面的 YAML；含运控程序启停）
 ├── arm_test.py         测试函数（全部返回数值，供计划按阈值判定）
 ├── arm_enable.py       后台 SSH 会话：全部关节使能/关闭
 ├── etherkit_master.py  后台主站/预检会话
-├── cit_items.xml       运控 CIT 接口配置（正方向小角度校验等 command 来源）
 ├── components_config.yaml  伺服层部件安装配置模板（启动前自动检查/修复）
 └── README.md           本文件
 ```
@@ -20,7 +19,7 @@ scripts/arm/
 > ROS action/话题模板、示教按键值、关节→从站映射、关节限位、SDO 对象与比例系数、
 > 零位写入命令模板、建议阈值。
 >
-> **运控程序启动接口单独在 `motion_interface.yaml`**：安装目录（`~/mc/install`）、
+> **运控程序启动接口单独在 `motion_interface.yaml`**：安装目录（`/opt/zioneer/motion-control`）、
 > 三层节点命令、就绪关键字、等待关节状态等。切换安装目录只改这一个文件。
 >
 > 查看当前生效的接口：`python3 scripts/arm/arm_driver.py --check-config`
@@ -36,10 +35,9 @@ scripts/arm/
 
 因此 `arm_driver.py` 全部通过 paramiko 建立 SSH，执行：
 
-- `bash ~/script/mc_run.sh '<ros2 命令>'`（与 CIT 测试项同一环境，`ROS_LOCALHOST_ONLY=1`）
 - `sudo -n ethercat upload -p <从站> -t <类型> <对象> <子索引>`（只读伺服寄存器）
 
-CIT 的 HTTP 只保留一个 `driver.cit(...)` 备用方法，默认不用。
+不再使用 cit_items.xml / CIT HTTP 接口。
 
 ---
 
@@ -143,8 +141,8 @@ configure(host="192.168.88.21", password="123")
 | `measure_force_sensor` | `joint, channel` | int | 2200~2800 | 关节 N 力传感器 0/1 值 |
 | `measure_force_change` | `arm, duration` | int 峰峰值 | 大于 0 | 力传感器受力值变化 |
 | `measure_positive_direction` | `delta` | float rad（14 轴最小位移） | 大于 0.05 | 正方向复核 |
-| `measure_motion_control_start` | — | int 1 | 等于 1 | 启动 `~/mc/install` 运控程序 |
-| `measure_positive_direction_small_angle` | `timeout` | int 1 | 等于 1 | 执行 CIT 小角度校验并记录原位 |
+| `measure_motion_control_start` | — | int 1 | 等于 1 | 启动 `/opt/zioneer/motion-control` 运控程序 |
+| `measure_positive_direction_small_angle` | `timeout` | int 1 | 等于 1 | 执行 small_angle_* 配置的小角度动作并记录原位 |
 | `measure_motion_restore` | `speed, timeout` | float rad（最大回位误差） | 小于 0.05 | 恢复动作前原位 |
 | `measure_motion_control_stop` | — | int 1 | 等于 1 | 停止运控节点（保留主站） |
 | `measure_identity` | `joint, field` | str | —（读失败即异常） | PN/SN/vendor→`0xXXXXXXXX`；SW=0x100A、HW=0x1009 |
@@ -179,19 +177,19 @@ configure(host="192.168.88.21", password="123")
 `15040 通信检测` 的执行顺序：启动主站 → 延时 → 等待 14 轴状态字=0x1208 → 全部使能 →
 各节点在线检测（EtherCAT 从站数）。
 
-### 5.1 运控程序启停（`~/mc/install`）
+### 5.1 运控程序启停（`/opt/zioneer/motion-control`）
 
 配置在独立文件 `scripts/arm/motion_interface.yaml` 的 `motion` 段
 （`arm_interface.yaml` 只保留 `motion_interface: motion_interface.yaml` 指针）。
-切换回 `~/install` 时，只改该文件的 `setup` 与 `controller_dir`。启动顺序：
+环境为 `/opt/zioneer` 下的两套 overlay：`motion-servo` + `motion-control`。启动顺序：
 
 1. EtherCAT 主站（已在运行则跳过）
 2. 伺服层：`ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node`
 3. **等待 `/mc/*/joint_states` 真正发布**（`joint_state_wait`，默认 90s 超时）
-4. 控制器：`~/mc/install/servo2plan/lib/servo2plan/hw_controller_manager.py`
+4. 控制器：`ros2 run servo2plan hw_controller_manager.py`
 5. 运控层：`HW_TYPE=jiyi1_robot ros2 run mc_task_manager robot_app`
 
-第 3 步是 `~/mc/install` 必需的：伺服层打印 `Shared memory attached` 后还要约
+第 3 步是必需的：伺服层打印 `Shared memory attached` 后还要约
 20~30s 才发布关节状态，而 `robot_app` 的组件等待只有 5s；提前启动会报
 `Not found the following components` 并退出。等待话题可在 `joint_state_topics`
 中按实际安装部件调整。
@@ -204,14 +202,13 @@ configure(host="192.168.88.21", password="123")
 `15085 正方向复核` 的执行顺序：
 
 1. `measure_motion_control_start`：启动运控
-2. `measure_positive_direction_small_angle`：记录原位 → 执行 `cit_items.xml` 的
+2. `measure_positive_direction_small_angle`：记录原位 → 直接下发 `small_angle_*` 配置的
    `mc.arm.small_angle`（正方向小角度校验）
 3. `test_set_picture_show`：弹窗确认动作与 `arm_test_right_place.jpg` 一致
 4. `measure_motion_restore`：双臂慢速回到原位（判定最大误差 < 0.05 rad）
 5. `measure_motion_control_stop`：停止运控节点
 
-`cit_items.xml` 中 `command` 的 `bash ~/script/mc_run.sh '...'` 会被自动解包，直接在当前
-`motion.setup` 环境（默认 `~/mc/install/setup.bash`）里执行，不要求目标机存在 `mc_run.sh`。
+小角度目标点位、速度在 `motion_interface.yaml` 的 `small_angle_left/right/speed` 配置，不再依赖 CIT。
 
 ---
 

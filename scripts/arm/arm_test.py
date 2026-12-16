@@ -684,10 +684,10 @@ def measure_positive_direction(delta=0.1, speed=0.2):
     return float(min(moved))
 
 
-# ────────────────────── 运控程序（~/mc/install）启停 / 小角度校验 ──────────────────────
+# ────────────────────── 运控程序（/opt/zioneer）启停 / 小角度校验 ──────────────────────
 def measure_motion_control_start():
-    """启动配置的运控栈（默认 ~/mc/install）；主站已在运行则跳过。返回 1。"""
-    setup = MOTION.get("setup") or "~/mc/install/setup.bash"
+    """启动配置的运控栈；主站已在运行则跳过。返回 1。"""
+    setup = MOTION.get("setup") or "/opt/zioneer/motion-control/setup.bash"
     _log("启动运控程序（%s）..." % setup)
     driver.start_motion_control()
     _display("运控程序", "已启动")
@@ -695,9 +695,10 @@ def measure_motion_control_start():
 
 
 def measure_positive_direction_small_angle(timeout=120):
-    """执行 CIT 项「正方向小角度校验」，并记录动作前原位。返回 1。
+    """执行「正方向小角度校验」，并记录动作前原位。返回 1。
 
-    原位保存在驱动里，供后续 measure_motion_restore() 恢复。
+    目标点位来自 motion_interface.yaml 的 small_angle_left/right/speed，
+    直接下发双臂 action，不再经过 cit_items.xml。
     """
     _require_slaves()
     origin = driver.joint_positions_all()
@@ -705,9 +706,14 @@ def measure_positive_direction_small_angle(timeout=120):
         raise ArmDriverError("读取 14 轴原位失败: %r" % (origin,))
     driver.set_motion_origin(origin)
     _log("小角度校验前原位: %s" % _fmt(origin))
-    item = (ROS.get("cit_items") or {}).get("small_angle", "mc.arm.small_angle")
-    text = driver.run_cit_item(item, timeout=float(timeout) + 15.0)
-    _log("小角度校验动作输出: %s" % (text or "").strip()[-600:])
+    left = [float(v) for v in MOTION.get(
+        "small_angle_left", [-0.3, 0.3, -0.3, -0.3, -0.3, -0.3, 0.3])]
+    right = [float(v) for v in MOTION.get(
+        "small_angle_right", [0.3] * ARM_JOINTS)]
+    speed = float(MOTION.get("small_angle_speed", 0.05))
+    _log("下发小角度目标: 左 %s 右 %s，速度 %.2f" % (
+        _fmt(left), _fmt(right), speed))
+    driver.send_dual_arm_goal(left, right, speed=speed, timeout=float(timeout))
     _display("小角度校验", "完成")
     return 1
 
@@ -730,14 +736,12 @@ def measure_motion_restore(speed=0.05, timeout=180):
 
 
 def measure_motion_home(timeout=180):
-    """执行 CIT 项 mc.jiyi1.home（双臂+腰部回 home），返回回零后最大关节角绝对值(rad)。
-
-    参考 cit_items.xml 的“复位-回零位”：
-    `ros2 run mc_task_manager ros2_node_action_client move_dual_arm_waist_home`
-    """
-    item = (ROS.get("cit_items") or {}).get("home", "mc.jiyi1.home")
-    _log("执行 CIT 项 %s（双臂+腰部回 home）..." % item)
-    text = driver.run_cit_item(item, timeout=float(timeout) + 15.0)
+    """执行回零任务（motion_interface.yaml 的 home_task），返回最大关节角绝对值(rad)。"""
+    task_id = str(MOTION.get("home_task", "move_dual_arm_waist_home"))
+    _log("执行回零任务 %s ..." % task_id)
+    ok, text = driver.run_task(task_id, timeout=float(timeout))
+    if not ok:
+        raise ArmDriverError("回零任务未成功：\n%s" % (text or "").strip()[-2000:])
     _log("回零动作输出: %s" % (text or "").strip()[-600:])
     time.sleep(0.5)
     after = driver.joint_positions_all()

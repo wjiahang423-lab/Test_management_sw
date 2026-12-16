@@ -68,6 +68,7 @@ def build():
         add_data("scripts"),
         add_data("assets"),
         add_data("library"),
+        add_data("config"),
     ]
     # exclude unused heavy modules to keep the folder smaller
     for mod in ("tkinter", "matplotlib", "scipy", "numpy", "pandas", "PIL"):

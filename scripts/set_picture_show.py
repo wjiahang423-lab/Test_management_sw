@@ -56,8 +56,18 @@ class ImageTextWindow(QDialog):
         no_button = QPushButton("No")
         yes_button.clicked.connect(lambda: self.finish("Pass"))
         no_button.clicked.connect(lambda: self.finish("Failed"))
-        yes_button.setMinimumHeight(40)
-        no_button.setMinimumHeight(40)
+        yes_button.setMinimumSize(150, 60)
+        no_button.setMinimumSize(150, 60)
+        yes_button.setStyleSheet(
+            "QPushButton { background-color: #4CAF50; color: white; "
+            "font-size: 20px; font-weight: bold; border-radius: 6px; }"
+            "QPushButton:hover { background-color: #45a049; }"
+        )
+        no_button.setStyleSheet(
+            "QPushButton { background-color: #F44336; color: white; "
+            "font-size: 20px; font-weight: bold; border-radius: 6px; }"
+            "QPushButton:hover { background-color: #d32f2f; }"
+        )
         yes_button.setVisible(False)
         no_button.setVisible(False)
         self.yes_button = yes_button
@@ -69,10 +79,9 @@ class ImageTextWindow(QDialog):
         self.button_timer.start(4000)
 
         button_layout = QHBoxLayout()
+        button_layout.addWidget(yes_button, alignment=Qt.AlignLeft)
         button_layout.addStretch()
-        button_layout.addWidget(yes_button)
-        button_layout.addWidget(no_button)
-        button_layout.addStretch()
+        button_layout.addWidget(no_button, alignment=Qt.AlignRight)
 
         main_layout.addStretch()
         main_layout.addWidget(self.image_label, alignment=Qt.AlignCenter)
@@ -147,6 +156,7 @@ def test_set_picture_show(window_width: int = 950,
         # 软件执行测试函数在线程池中运行，Qt 窗口必须交给 GUI 主线程创建。
         from test_api import request_picture
         return request_picture(config)
+        # pass
     except RuntimeError:
         # 脚本独立运行时没有软件 API，使用本地 Qt 事件循环。
         pass

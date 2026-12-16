@@ -1,9 +1,10 @@
-from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFormLayout, QGroupBox,
                              QInputDialog, QLabel, QLineEdit, QMessageBox,
                              QScrollArea, QTextEdit, QVBoxLayout, QWidget)
 
 from app.core import syslog
+from app.core.interface_options import load_interface_options
 
 # 循环测试模式启用密码：不对外公开，仅内部/授权维护人员使用
 CONTINUOUS_ENABLE_PASSWORD = "0000"
@@ -64,6 +65,27 @@ class PlanSettingsDialog(QDialog):
         f2.addRow("上报报文模板：", self.edit_template)
         add(grp_remote)
 
+        grp_ids = QGroupBox("产线 / 工位 / 产品系列（上报标识）")
+        f_ids = QFormLayout(grp_ids)
+        options = load_interface_options()
+        self.combo_line_id = QComboBox()
+        self.combo_line_id.setToolTip("产线ID（lineId），选项来自 config/interface_options.yaml")
+        self._fill_combo(self.combo_line_id, options.get("line_id"))
+        f_ids.addRow("产线ID（lineId）：", self.combo_line_id)
+
+        self.combo_station_id = QComboBox()
+        self.combo_station_id.setToolTip("工位ID（stationId），选项来自 config/interface_options.yaml")
+        self._fill_combo(self.combo_station_id, options.get("station_id"))
+        f_ids.addRow("工位ID（stationId）：", self.combo_station_id)
+
+        self.combo_series_id = QComboBox()
+        self.combo_series_id.setToolTip("产品系列ID（seriesId），选项来自 config/interface_options.yaml")
+        self._fill_combo(self.combo_series_id, options.get("series_id"))
+        f_ids.addRow("产品系列ID（seriesId）：", self.combo_series_id)
+        f_ids.addRow("", QLabel("以上三项按计划独立保存，随 JSON / MES 上报发送；\n"
+                                "下拉选项由 config/interface_options.yaml 维护。"))
+        add(grp_ids)
+
         grp_json = QGroupBox("测试结果上报（JSON）")
         f4 = QFormLayout(grp_json)
         self.chk_json = QCheckBox("启用")
@@ -72,12 +94,10 @@ class PlanSettingsDialog(QDialog):
         self.edit_json_url = QLineEdit()
         self.edit_json_url.setPlaceholderText("如 http://192.168.1.100:8000/eol_api/det/upload")
         f4.addRow("上报接口地址：", self.edit_json_url)
+
         self.edit_batch = QLineEdit()
         self.edit_batch.setPlaceholderText("当前生产批次，如 A-20260814")
         f4.addRow("当前批次：", self.edit_batch)
-        self.edit_series_id = QLineEdit()
-        self.edit_series_id.setPlaceholderText("产品系列ID，如 1001")
-        f4.addRow("产品系列ID（seriesId）：", self.edit_series_id)
         self.chk_is_final = QCheckBox("是否总装线（isFinal）")
         self.chk_is_final.setToolTip("勾选表示当前为总装线，未勾选为分装线。"
                                      "总装线需上传 finalBom，分装线可不传。")
@@ -136,7 +156,9 @@ class PlanSettingsDialog(QDialog):
         self.edit_template.setPlainText(self.settings.get("mes_template", ""))
         self.chk_json.setChecked(bool(self.settings.get("json_upload_enabled", False)))
         self.edit_json_url.setText(self.settings.get("json_upload_url", ""))
-        self.edit_series_id.setText(self.settings.get("series_id", ""))
+        self._set_combo_value(self.combo_line_id, self.settings.get("line_id", ""))
+        self._set_combo_value(self.combo_station_id, self.settings.get("station_id", ""))
+        self._set_combo_value(self.combo_series_id, self.settings.get("series_id", ""))
         self.chk_is_final.setChecked(bool(self.settings.get("is_final", False)))
         self.edit_server_user.setText(self.settings.get("server_username", "root"))
         self.edit_server_pwd.setText(self.settings.get("server_password", "root"))
@@ -159,6 +181,23 @@ class PlanSettingsDialog(QDialog):
         self.chk_continuous.toggled.connect(self._on_continuous_toggled)
         self._toggle_json()
 
+    @staticmethod
+    def _fill_combo(combo, options):
+        combo.clear()
+        combo.addItem("未选择", "")
+        for item in options or []:
+            combo.addItem(str(item.get("label", "")), str(item.get("value", "")))
+
+    @staticmethod
+    def _set_combo_value(combo, value):
+        value = "" if value is None else str(value).strip()
+        index = combo.findData(value)
+        if index < 0:
+            # 兼容旧计划中不在下拉表里的自定义值，避免打开后丢失
+            combo.addItem("自定义（{}）".format(value), value)
+            index = combo.count() - 1
+        combo.setCurrentIndex(index)
+
     def _on_continuous_toggled(self, checked):
         """启用循环测试模式需输入授权密码（密码不对外公开）。"""
         if not checked:
@@ -179,7 +218,6 @@ class PlanSettingsDialog(QDialog):
         enabled = self.chk_json.isChecked()
         self.edit_batch.setEnabled(enabled)
         self.edit_json_url.setEnabled(enabled)
-        self.edit_series_id.setEnabled(enabled)
         self.chk_is_final.setEnabled(enabled)
         # Token认证相关控件
         token_enabled = self.chk_use_token.isChecked()
@@ -195,7 +233,9 @@ class PlanSettingsDialog(QDialog):
             self.settings["continuous"] = self.chk_continuous.isChecked()
             self.settings["json_upload_enabled"] = self.chk_json.isChecked()
             self.settings["json_upload_url"] = self.edit_json_url.text().strip()
-            self.settings["series_id"] = self.edit_series_id.text().strip()
+            self.settings["line_id"] = self.combo_line_id.currentData() or ""
+            self.settings["station_id"] = self.combo_station_id.currentData() or ""
+            self.settings["series_id"] = self.combo_series_id.currentData() or ""
             self.settings["is_final"] = self.chk_is_final.isChecked()
             self.settings["server_username"] = self.edit_server_user.text().strip()
             self.settings["server_password"] = self.edit_server_pwd.text()

@@ -28,17 +28,16 @@ class _WheelGuardMixin:
     """Guard against accidental value changes while scrolling the form.
 
     Qt changes the value of a combo/spin box under the mouse cursor on every
-    wheel notch even without keyboard focus, so scrolling the editor dialog can
-    silently modify function names and other dropdown/setpoint fields.  Wheel
-    events on an unfocused combo/spin are forwarded to the nearest scrollable
-    ancestor, which scrolls by the same amount Qt normally would.
+    wheel notch, even when the field merely holds keyboard focus after an
+    earlier click.  Scrolling the editor dialog therefore silently modified
+    function names and setpoint fields.  Wheel events are always forwarded to
+    the nearest scrollable ancestor so the page scrolls instead of the field
+    value changing.  The dropdown popup itself is a separate window and still
+    scrolls normally while open.
     """
 
     def wheelEvent(self, event):
-        if self.hasFocus():
-            super().wheelEvent(event)
-        else:
-            _forward_wheel(self, event)
+        _forward_wheel(self, event)
 
 
 class GuardedComboBox(_WheelGuardMixin, QComboBox):
@@ -75,7 +74,7 @@ class _WheelGuardFilter(QObject):
     subclasses cannot be installed after the fact)."""
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Wheel and not obj.hasFocus():
+        if event.type() == QEvent.Wheel:
             _forward_wheel(obj, event)
             return True
         return super().eventFilter(obj, event)

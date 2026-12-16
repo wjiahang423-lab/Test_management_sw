@@ -7,11 +7,16 @@
     "batch": "",
     "log_dir": "",
     "report_dir": "",
+    "continuous": false,
     "remote_storage_enabled": false,
     "remote_storage_url": "",
+    "remote_storage_content": "both",
+    "remote_storage_strategy": "always",
     "json_upload_enabled": false,
     "json_upload_url": "",
     "json_upload_key": "",
+    "series_id": "",
+    "is_final": false,
     "server_username": "root",
     "server_password": "root",
     "mes_server": "",
@@ -19,15 +24,23 @@
     "mes_template": "",
     "remote_file_server": "",
     "remote_db_ip": "",
-    "remote_db_table": ""
+    "remote_db_table": "",
+    "login_url": "",
+    "login_username": "",
+    "login_password": "",
+    "token_header": "Authorization",
+    "token_prefix": "Bearer "
   },
   "sequences": [
     {
       "id": "apiseq000001",
       "name": "001_接口指令测试(HTTP)",
+      "block_number": "",
+      "skip": false,
       "cases": [
         {
           "id": "apicase000001",
+          "case_no": "",
           "name": "001_板卡接口list/describe",
           "type": "loop",
           "timeout_ms": 5000,
@@ -43,15 +56,69 @@
             "session_key": "list_describe_request",
             "overrides": []
           }
+        },
+        {
+          "id": "78b509639f2c",
+          "case_no": "scan",
+          "name": "scan",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "",
+          "config": {
+            "display": "",
+            "script": "scripts/scan_sn.py",
+            "function": "scan",
+            "params": [
+              {
+                "name": "params",
+                "type": "dict",
+                "value": "",
+                "source": "value"
+              },
+              {
+                "name": "start_letter",
+                "type": "str",
+                "value": "AA",
+                "source": "value"
+              },
+              {
+                "name": "sn_length",
+                "type": "int",
+                "value": "10",
+                "source": "value"
+              },
+              {
+                "name": "max_length",
+                "type": "int",
+                "value": "10",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "return",
+                "type": "dict",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              }
+            ]
+          }
         }
       ]
     },
     {
       "id": "bd7b6479ef9e",
       "name": "标定确认_rviz2",
+      "block_number": "",
+      "skip": true,
       "cases": [
         {
           "id": "4023f3edf60d",
+          "case_no": "",
           "name": "Test1_打开验证视图",
           "type": "action",
           "timeout_ms": 15000,
@@ -67,6 +134,7 @@
         },
         {
           "id": "4023f3edf610",
+          "case_no": "",
           "name": "Test2_查看截图并保存",
           "type": "action",
           "timeout_ms": 60000,

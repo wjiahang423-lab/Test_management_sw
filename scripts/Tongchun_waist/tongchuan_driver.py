@@ -118,7 +118,7 @@ class TongchuanDriver:
         self._last_diag = 0.0
 
     # ------------------------------------------------------------ 连接/关闭
-    def connect(self, interface="enp2s0", sudo_password="zhengjijicheng"):
+    def connect(self, interface="enp2s0", sudo_password="081214"):
         """打开网卡、扫描从站并进入 OP，启动后台 PDO 交换。成功返回 True。"""
         if pysoem is None:
             self.last_error = "未安装 pysoem"

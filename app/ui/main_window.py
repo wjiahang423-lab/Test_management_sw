@@ -9,6 +9,7 @@ from app.core import syslog
 from app.core import system_status
 from app.core.api import register_api
 from app.core.context import RuntimeContext
+from app.core.robot_battery import RobotBatteryMonitor
 from app.ui.brand import load_icon
 from app.ui.execute_page import ExecutePage
 from app.ui.manage_page import ManagePage
@@ -67,6 +68,14 @@ class MainWindow(QMainWindow):
         self.execute_page.on_switch_manage = self.switch_to_manage
         self.execute_page.set_manage_button_visible(self.role == ROLE_ADMIN)
         self.stack.addWidget(self.execute_host)
+
+        # 机器人电量采集（192.168.88.20 的 ROS2 话题，按设置页配置定时刷新）
+        self.battery_monitor = RobotBatteryMonitor(settings, self)
+        self.battery_monitor.updated.connect(self._on_robot_battery)
+        try:
+            self.battery_monitor.apply_settings()
+        except Exception:
+            syslog.exception("启动机器人电量采集失败")
 
         # Manage page host (admin only)
         self.manage_host = QWidget()
@@ -205,8 +214,27 @@ class MainWindow(QMainWindow):
             self.execute_page.apply_robot_visibility()
             # 应用管理页面字体缩放
             self.manage_page.apply_font_scale()
+            # 设置页可能修改了电量接口，按新配置重启采集
+            monitor = getattr(self, "battery_monitor", None)
+            if monitor is not None:
+                monitor.apply_settings()
         except Exception:
             syslog.exception("应用全局设置失败")
+
+    def _on_robot_battery(self, data):
+        """机器人电量回调：写入运行时上下文，执行页面底部状态栏实时显示。"""
+        try:
+            if not data:
+                return
+            if data.get("percent") is None:
+                return
+            self.ctx.set_robot_status(battery="{:.0f}%".format(float(data["percent"])))
+            if data.get("voltage") is not None:
+                self.ctx.set_robot_status(voltage="{:.1f}V".format(float(data["voltage"])))
+            if data.get("current") is not None:
+                self.ctx.set_robot_status(current="{:.2f}A".format(float(data["current"])))
+        except Exception:
+            syslog.exception("更新机器人电量失败")
 
     def _logout(self):
         from PyQt5.QtWidgets import QMessageBox

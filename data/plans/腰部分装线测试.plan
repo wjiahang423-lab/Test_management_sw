@@ -82,7 +82,7 @@
           "type": "measurement",
           "timeout_ms": -1,
           "retry": 1,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "读取SN后，设置到全局系统",
           "config": {
@@ -126,13 +126,13 @@
               {
                 "name": "interface",
                 "type": "str",
-                "value": "enp2s0",
+                "value": "enp1s0",
                 "source": "value"
               },
               {
                 "name": "sudo_password",
                 "type": "str",
-                "value": "zhengjijicheng",
+                "value": "081214",
                 "source": "value"
               }
             ],
@@ -389,7 +389,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "Pr8.30 / 0x381E 写 128，保持打开直到标定0位完成",
           "config": {
@@ -437,7 +437,7 @@
           "type": "measurement",
           "timeout_ms": 80000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "仅用于摩擦补偿，不控制运动；目标扭矩0",
           "config": {
@@ -560,7 +560,7 @@
           "type": "measurement",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "弹窗显示0位图片",
           "config": {
@@ -725,7 +725,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机转动到  “俯极限”（低头到最大角度）",
           "config": {
@@ -777,7 +777,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机转动到  “仰极限”（抬头到最大角度）",
           "config": {
@@ -829,7 +829,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机转动到  0位",
           "config": {
@@ -1060,7 +1060,7 @@
           "type": "measurement",
           "timeout_ms": 5000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "Pr8.30 / 0x381E 写 128，保持打开直到标定0位完成",
           "config": {
@@ -1108,7 +1108,7 @@
           "type": "measurement",
           "timeout_ms": 80000,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "仅用于摩擦补偿，不控制运动；目标扭矩0",
           "config": {
@@ -1231,7 +1231,7 @@
           "type": "measurement",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "弹窗显示0位图片",
           "config": {
@@ -1396,7 +1396,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机手动转动到  “左侧极限”",
           "config": {
@@ -1448,7 +1448,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机手动转动到  “右转极限”（抬头到最大角度）",
           "config": {
@@ -1500,7 +1500,7 @@
           "type": "pop",
           "timeout_ms": -1,
           "retry": 0,
-          "fail_policy": "pause",
+          "fail_policy": "continue",
           "skip": false,
           "description": "将电机转动到  0位",
           "config": {

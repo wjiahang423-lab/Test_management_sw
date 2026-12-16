@@ -11,13 +11,18 @@ window:
 
 remote:
   # 机器人上的 MetaMove 动作目录（相对 $HOME）
-  meta_move_dir: "mc/install/mc_meta_tasks/share/mc_meta_tasks/config/meta_move/jiyi1"
+  meta_move_dir: "/opt/zioneer/motion-control/mc_meta_tasks/share/mc_meta_tasks/config/meta_move/jiyi1"
 
 defaults:
   speed: 0.30          # 关节最大速度比例，0.30 ≈ 30%
   dwell: 1.0           # 每个点位停留（秒）
   duration_min: 0.0    # 运行时长（分钟），0 = 不限
   countdown_min: 30.0  # 倒计时停止默认（分钟）
+
+startup:
+  # 当前机器人由 systemd 自启动主站/伺服/运控；上位机默认不再重复启动。
+  start_master: false
+  start_motion: false
 
 stall:
   enabled: true
@@ -27,3 +32,17 @@ stall:
 command:
   default: "ros2 topic echo /mc/robot_status --once"
   timeout_s: 60
+
+battery:
+  # 机器人电量接口：经 SSH 在 192.168.88.20 上执行
+  #   source /opt/ros/humble/setup.bash
+  #   ros2 topic echo /zioneer/agv/battery --once
+  # 解析 sensor_msgs/msg/BatteryState 的 voltage/current/percentage。
+  # 也可在执行系统的“设置”页面里现场修改（保存后写入 data/settings.json）。
+  enabled: true
+  host: "192.168.88.20"
+  user: "zioneer"
+  password: "123"
+  ssh_port: 22
+  topic: "/zioneer/agv/battery"
+  interval_s: 60        # 刷新间隔（秒），不宜太快

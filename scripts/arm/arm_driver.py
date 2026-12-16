@@ -36,7 +36,6 @@ import shlex
 import sys
 import threading
 import time
-import xml.etree.ElementTree as ET
 
 import yaml
 
@@ -67,7 +66,6 @@ INTERFACE_FILE = os.path.join(_resource_dirs()[0], "arm_interface.yaml")
 _FALLBACK = {
     "device": {"host": "192.168.88.20", "port": 22, "user": "zioneer",
                "password": "123", "sudo_password": "123",
-               "mc_run": "~/script/mc_run.sh",
                "connect_timeout": 6.0, "cmd_timeout": 30.0},
     "ros": {"action": "/zioneer/mc/action",
             "action_type": "mc_task_msgs/action/ArmTask",
@@ -211,19 +209,22 @@ def _enable_slaves():
 
 ENABLE_SLAVES = _enable_slaves()
 
-# ── 运控程序（~/mc/install）启停配置 ─────────────────────────────────────
+# ── 运控程序（/opt/zioneer/motion-control）启停配置 ─────────────────────────────────────
 # 完整接口在 motion_interface.yaml（由 arm_interface.yaml 的 motion_interface 指向）。
 _MOTION_DEFAULTS = {
     "ros_setup": "/opt/ros/humble/setup.bash",
-    "setup": "~/mc/install/setup.bash",
+    "servo_setup": "/opt/zioneer/motion-servo/setup.bash",
+    "setup": "/opt/zioneer/motion-control/setup.bash",
     "shared_mem": "/dev/shm/pdo_shared_mem",
     "shared_mem_timeout_s": 30.0,
     "slaves_op_timeout_s": 60.0,
     "slaves_op_min": 16,
+    "slaves_op_soft": False,
+    "ros_env": {"ROS_DOMAIN_ID": "0"},
     "servo_command": "ros2 run servo2plan servo_motor_jiyi1_dualArm_Waist_node",
-    "controller_dir": "~/mc/install/servo2plan/lib/servo2plan",
-    "controller_command": "python3 hw_controller_manager.py",
-    "app_env": {"HW_TYPE": "jiyi1_robot"},
+    "controller_dir": "/opt/zioneer/motion-servo/servo2plan/lib/servo2plan",
+    "controller_command": "ros2 run servo2plan hw_controller_manager.py",
+    "app_env": {"HW_TYPE": "jiyi1_robot", "ROS_USE_SIM_TIME": "false"},
     # stdbuf 让 robot_app 的 stdout 行缓冲，避免重定向到日志文件时
     # “Components in robot are ready” 迟迟不落盘导致误判超时。
     "app_command": "stdbuf -oL -eL ros2 run mc_task_manager robot_app",
@@ -248,7 +249,6 @@ _MOTION_DEFAULTS = {
     "controller_settle_s": 3.0,
     "stop_timeout_s": 15.0,
     "log_dir": "/tmp",
-    "cit_items": "cit_items.xml",
     "servo_config": "/etc/servo/config/components_config.yaml",
     "servo_config_template": "components_config.yaml",
     "cancel_goal_service": "/zioneer/mc/action/_action/cancel_goal",
@@ -352,8 +352,6 @@ DEFAULT_PORT = int(DEVICE.get("port", 22))
 DEFAULT_USER = DEVICE.get("user", "zioneer")
 DEFAULT_PASSWORD = DEVICE.get("password", "123")
 SUDO_PASSWORD = DEVICE.get("sudo_password", "123")
-MC_RUN = DEVICE.get("mc_run", "~/script/mc_run.sh")
-
 ARM_JOINTS = int(JOINTS.get("per_arm", 7))
 TOTAL_JOINTS = int(JOINTS.get("total", 14))
 _ARMS = JOINTS.get("arms", {})
@@ -552,20 +550,14 @@ class ArmDriver(object):
             rc, out, err = self.run(cmd, timeout=timeout)
         return rc, out, err
 
-    def _mc_shell(self, command: str, use_mc_run=None):
-        """客户端与运控节点使用同一工作空间；仅显式要求时使用旧包装器。"""
-        inner = self._motion_env(command)
-        if use_mc_run:
-            mc_run = _shell_path(MC_RUN)
-            inner = "if [ -f %s ]; then bash %s %s; else %s; fi" % (
-                mc_run, mc_run, shlex.quote(command), inner)
-        return "bash -lc %s" % shlex.quote(inner)
+    def _mc_shell(self, command: str):
+        """客户端与运控节点使用同一工作空间。"""
+        return "bash -lc %s" % shlex.quote(self._motion_env(command))
 
-    def mc(self, command: str, timeout: float = None, use_mc_run=None):
+    def mc(self, command: str, timeout: float = None, **_ignored):
         """在与运控启动一致的 ROS 环境中执行命令。"""
         options = {"output_callback": self.output_callback} if self.output_callback else {}
-        return self.run(self._mc_shell(command, use_mc_run=use_mc_run),
-                        timeout=timeout, **options)
+        return self.run(self._mc_shell(command), timeout=timeout, **options)
 
     # ── EtherCAT ───────────────────────────────────────────────────────────
     def ethercat_slaves(self, timeout: float = 15.0) -> str:
@@ -1096,7 +1088,7 @@ class ArmDriver(object):
             raise ArmDriverError("速度采样失败：%s" % result["error"])
         return result["peak"]
 
-    # ── 运控程序启停（~/mc/install）────────────────────────────────────────
+    # ── 运控程序启停（/opt/zioneer）────────────────────────────────────────
     def _motion_pidfile(self, name):
         log_dir = str(MOTION.get("log_dir", "/tmp")).rstrip("/")
         return "%s/arm_mc_%s.pid" % (log_dir, name)
@@ -1149,13 +1141,16 @@ class ArmDriver(object):
         return rc == 0
 
     def _motion_env(self, command, cwd=None, env=None):
-        """拼出「source ROS + source mc/install + 环境变量 + 命令」。"""
+        """拼出「source ROS + motion-servo + motion-control + 环境变量 + 命令」。"""
         parts = [
             "source %s >/dev/null" % _shell_path(
                 MOTION.get("ros_setup", "/opt/ros/humble/setup.bash")),
-            "source %s >/dev/null" % _shell_path(
-                MOTION.get("setup", "~/mc/install/setup.bash")),
         ]
+        servo_setup = str(MOTION.get("servo_setup") or "").strip()
+        if servo_setup:
+            parts.append("source %s >/dev/null" % _shell_path(servo_setup))
+        parts.append("source %s >/dev/null" % _shell_path(
+            MOTION.get("setup", "/opt/zioneer/motion-control/setup.bash")))
         if cwd:
             parts.append("cd %s" % _shell_path(cwd))
         shared_env = dict(MOTION.get("ros_env") or {})
@@ -1249,7 +1244,7 @@ class ArmDriver(object):
     def _wait_joint_states(self, timeout=None):
         """等伺服层真正发布关节状态，再启动 controller/robot_app。
 
-        ~/mc/install 的伺服层打印 `Shared memory attached` 后，还要完成模式切换/
+        伺服层打印 `Shared memory attached` 后，还要完成模式切换/
         使能才发布 /mc/*/joint_states（实测再等 20~30s）；而 robot_app 的组件等待
         只有 5s，提前启动会报 Not found components 后退出。
         """
@@ -1301,11 +1296,16 @@ class ArmDriver(object):
         return bool(out.strip())
 
     def _wait_slaves_op(self, timeout=None, minimum=None):
-        """等待手臂/腰部驱动进入 OP，再执行使能或启动伺服层。"""
-        minimum = int(minimum or MOTION.get("slaves_op_min", 16))
+        """等待从站进入 OP；支持 auto 与 soft（主站由 systemd 自启动时用）。"""
+        raw_min = (minimum if minimum is not None
+                   else MOTION.get("slaves_op_min", 16))
+        auto = str(raw_min).strip().lower() in ("auto", "online")
+        soft = bool(MOTION.get("slaves_op_soft", False))
+        manual_min = None if auto else int(raw_min)
         deadline = time.time() + float(
             timeout or MOTION.get("slaves_op_timeout_s", 60.0))
         last = ""
+        last_op = 0
         while time.time() < deadline:
             try:
                 lines = self.slaves()
@@ -1318,12 +1318,22 @@ class ArmDriver(object):
                 parts = line.split(None, 4)
                 if len(parts) >= 3 and parts[2].upper() == "OP":
                     op += 1
-            last = "OP=%d/%d" % (op, len(lines))
-            if op >= minimum:
+            total = len(lines)
+            last = "OP=%d/%d" % (op, total)
+            last_op = op
+            if not auto and manual_min is not None and manual_min <= 0:
+                _motion_log("[主站] 已跳过从站 OP 检查（%s）" % last)
+                return op
+            ready = (total > 0 and op >= total) if auto else op >= manual_min
+            if ready:
                 _motion_log("[主站] 从站就绪：%s" % last)
                 return op
             time.sleep(1.0)
-        raise ArmDriverError("等待从站进入 OP 超时（%s，需要至少 %d）" % (last, minimum))
+        if soft:
+            _motion_log("[主站] 从站未全部进入 OP（%s），按配置继续" % last)
+            return last_op
+        raise ArmDriverError("等待从站进入 OP 超时（%s，需要至少 %s）"
+                             % (last, "在线从站全部" if auto else manual_min))
 
     def _kill_master_process(self, timeout=10.0):
         """按进程名逐级停止 zioneer_etherkit，返回是否已全部退出。"""
@@ -1442,6 +1452,7 @@ class ArmDriver(object):
 
     def start_master_only(self, timeout=None):
         """只启动 EtherCAT 主站，不启动伺服/控制器/robot_app。"""
+        started = False
         try:
             import etherkit_master
             if etherkit_master.master_is_running() or self._master_alive():
@@ -1449,10 +1460,14 @@ class ArmDriver(object):
             else:
                 _motion_log("[主站] 启动 EtherCAT 主站 ...")
                 etherkit_master.start_master()
+                started = True
         except Exception as exc:
             raise ArmDriverError("启动 EtherCAT 主站失败：%s" % exc)
         self._wait_shared_mem(timeout=timeout or 40.0)
-        self._wait_slaves_op()
+        if started:
+            self._wait_slaves_op()
+        else:
+            _motion_log("[主站] 主站由外部软件启动，跳过从站 OP 等待")
         return 1
 
     def stop_master_only(self, timeout=10.0):
@@ -1472,7 +1487,7 @@ class ArmDriver(object):
         return 1
 
     def start_motion_control(self, start_master=True, timeout=None):
-        """启动 ~/mc/install 运控栈：主站(可选) + 伺服层 + 控制器 + robot_app。
+        """启动 /opt/zioneer 运控栈：主站(可选) + 伺服层 + 控制器 + robot_app。
 
         已启动时直接跳过；注册测试结束清理回调，异常中止也会停止运控节点。
         """
@@ -1503,7 +1518,10 @@ class ArmDriver(object):
                 raise ArmDriverError("启动 EtherCAT 主站失败：%s" % exc)
 
         self._wait_shared_mem()
-        self._wait_slaves_op()
+        if start_master:
+            self._wait_slaves_op()
+        else:
+            _motion_log("[运控] 主站由外部软件启动，跳过从站 OP 等待")
         self._ensure_servo_config()
 
         op_motion = OPERATION_COMMANDS.get("motion") or {}
@@ -1532,15 +1550,16 @@ class ArmDriver(object):
             "servo",
             str(MOTION.get("servo_ready_keyword", "Shared memory attached")),
             float(MOTION.get("servo_ready_timeout_s", 90.0)))
-        # mc/install 在 attach 后还要 20~30s 才发布关节状态；等它真正发布
+        # 运控在 attach 后还要 20~30s 才发布关节状态；等它真正发布
         # 再拉起 controller/robot_app，避免 robot_app 5s 组件等待超时。
         self._wait_joint_states()
 
         controller = (op_motion.get("controller_command") or
                       MOTION.get("controller_command",
                                  "python3 hw_controller_manager.py"))
-        controller_dir = MOTION.get("controller_dir",
-                                    "~/mc/install/servo2plan/lib/servo2plan")
+        controller_dir = MOTION.get(
+            "controller_dir",
+            "/opt/zioneer/motion-servo/servo2plan/lib/servo2plan")
         self._start_background("controller",
                                self._motion_env(controller, cwd=controller_dir))
         time.sleep(float(MOTION.get("controller_settle_s", 3.0)))
@@ -1682,88 +1701,6 @@ class ArmDriver(object):
         self.send_dual_arm_goal(left, right, speed=float(speed), timeout=float(timeout))
         return list(origin)
 
-    # ── CIT 配置（cit_items.xml）──────────────────────────────────────────
-    def cit_items(self):
-        """解析 scripts/arm/cit_items.xml，返回 {item_id: {...}}。"""
-        path = _resolve_local(str(MOTION.get("cit_items", "cit_items.xml")))
-        if not os.path.isfile(path):
-            raise ArmDriverError("CIT 配置文件不存在：%s" % path)
-        root = ET.parse(path).getroot()
-        items = {}
-        for item in root.iter("item"):
-            item_id = item.get("id")
-            if not item_id:
-                continue
-            params = {}
-            for param in item.findall("param"):
-                params[param.get("name")] = param.get("value")
-            timeout = (item.findtext("timeout_ms") or "").strip()
-            items[item_id] = {
-                "id": item_id,
-                "name": item.get("name", ""),
-                "description": (item.findtext("description") or "").strip(),
-                "command": params.get("command"),
-                "params": params,
-                "timeout_ms": int(timeout) if timeout.isdigit() else None,
-            }
-        return items
-
-    def cit_item(self, item_id):
-        items = self.cit_items()
-        if item_id not in items:
-            raise ArmDriverError("CIT 配置中未找到测试项：%s" % item_id)
-        return items[item_id]
-
-    def run_cit_item(self, item_id, timeout=None):
-        """执行 cit_items.xml 中的 command；mc_run.sh 包装会自动解包到当前运控环境。"""
-        item = self.cit_item(item_id)
-        command = item.get("command")
-        if not command:
-            raise ArmDriverError("CIT 项 %s 未配置 command" % item_id)
-        if timeout is None and item.get("timeout_ms"):
-            timeout = item["timeout_ms"] / 1000.0 + 15.0
-        if timeout is None:
-            timeout = self.cmd_timeout
-        _motion_log("[CIT] 执行 %s：%s" % (item_id, command))
-        is_action = bool(re.search(
-            r"\bros2\s+(?:action\s+send_goal|run\s+mc_task_manager\s+ros2_node_action_client)\b",
-            command))
-        wrapper = re.match(r"^\s*bash\s+[^\s]+/mc_run\.sh\s+", command)
-        if wrapper:
-            # 保留原命令参数的引号和后续 ; / &&，不能取 shlex.split 的最后一项。
-            inner = "bash -c " + command[wrapper.end():]
-            if is_action:
-                rc, out, err = self._execute_action_command(inner, max(1, timeout - 10))
-            else:
-                inner = "timeout --signal=INT --kill-after=3s %ds bash -c %s" % (
-                    max(1, int(timeout) - 5), shlex.quote(inner))
-                rc, out, err = self.mc(inner, timeout=timeout, use_mc_run=False)
-        elif is_action:
-            rc, out, err = self._execute_action_command(command, max(1, timeout - 10))
-        else:
-            rc, out, err = self.run(command, timeout=timeout)
-        text = out + "\n" + err
-        if rc != 0:
-            raise ArmDriverError("CIT 项 %s 执行失败(rc=%d)：%s" % (
-                item_id, rc, _tail(text)))
-        if is_action:
-            self._require_action_success(rc, text, "CIT 项 %s" % item_id)
-        return text
-
-    # ── CIT HTTP（备用，默认不用）──────────────────────────────────────────
-    def cit(self, cmd, item_id=None, timeout=60.0):
-        body = {"cmd": cmd}
-        if item_id:
-            body["id"] = item_id
-        payload = json.dumps(body).replace('"', '\\"')
-        shell = ('curl -s -m %d -X POST http://127.0.0.1:8090/api/request '
-                 '-H "Content-Type: application/json" -d "%s"') % (int(timeout), payload)
-        rc, out, err = self.run(shell, timeout=timeout + 10)
-        try:
-            
-            return json.loads(out)
-        except Exception:
-            raise ArmDriverError("CIT 接口返回无法解析：%s" % _tail(out + err))
 
 
 def _tail(text, n=400):
@@ -1806,7 +1743,7 @@ def interface_summary():
     return {
         "file": INTERFACE.get("_path"),
         "motion_file": _resolve_motion_path(motion_ref) if motion_ref else None,
-        "device": {"host": DEFAULT_HOST, "port": DEFAULT_PORT, "user": DEFAULT_USER, "mc_run": MC_RUN},
+        "device": {"host": DEFAULT_HOST, "port": DEFAULT_PORT, "user": DEFAULT_USER},
         "ros": {"action": ACTION, "action_type": ACTION_TYPE,
                 "arm_mask": {"left": MASK_LEFT, "right": MASK_RIGHT},
                 "topics": TOPICS, "power_board_type": ROS.get("power_board_type"),
@@ -1833,7 +1770,7 @@ def print_interface():
 
 
 if __name__ == "__main__":
-    # 手工自检：python3 arm_driver.py [--check-config | --motion-start | --motion-stop | --cit <id> | host]
+    # 手工自检：python3 arm_driver.py [--check-config | --motion-start | --motion-stop | host]
     import sys
     args = sys.argv[1:]
     if "--check-config" in args:
@@ -1844,11 +1781,6 @@ if __name__ == "__main__":
         sys.exit(0)
     if "--motion-stop" in args:
         print("stop motion control:", driver.stop_motion_control())
-        sys.exit(0)
-    if "--cit" in args:
-        idx = args.index("--cit")
-        item_id = args[idx + 1] if idx + 1 < len(args) else "mc.arm.small_angle"
-        print(driver.run_cit_item(item_id))
         sys.exit(0)
     if args:
         configure(host=args[0])

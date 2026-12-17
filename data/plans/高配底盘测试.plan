@@ -1,0 +1,2498 @@
+{
+  "name": "高配底盘测试",
+  "description": "依据 GPchassis.md 的 94 项，逐项记录 Wafflemaker 实测值或 MechaViz / 遥控界面的人工观测值。文档参考不参与判定；在 Measurement 返回值中手动设置条件和阈值，留空仅记录。 当前工位为单前雷达配置，不考核后雷达。",
+  "variables": {
+    "wafflemaker_ip": {
+      "type": "str",
+      "value": "192.168.88.40",
+      "description": "Wafflemaker 板端 IP"
+    },
+    "wafflemaker_port": {
+      "type": "int",
+      "value": 12346,
+      "description": "Wafflemaker HTTP 服务端口"
+    },
+    "chassis_ssh_user": {
+      "type": "str",
+      "value": "zioneer",
+      "description": "板端文件检查使用的 SSH 用户；填实际账号，使用工位 SSH 密钥，或从 CHASSIS_SSH_PASSWORD 环境变量读取密码。"
+    },
+    "chassis_ssh_port": {
+      "type": "int",
+      "value": 22,
+      "description": "板端 SSH/SFTP 服务端口"
+    },
+    "chassis_control_observations": {
+      "type": "str",
+      "value": "{\"target_v_mps\": null, \"target_w_radps\": null, \"forward_limit_mps\": null, \"turn_limit_radps\": null}",
+      "description": "仅填本次现场观察值（JSON），未知保持 null。从现有 Wafflemaker 浏览器页面只读观察速度和滑块上限，不切换模式或下发指令。"
+    },
+    "chassis_navigation_observations": {
+      "type": "str",
+      "value": "{\"service_address\": null, \"controller_state\": null, \"robot_state\": null, \"pose\": null, \"map_tiles\": null, \"current_map\": null}",
+      "description": "仅填本次现场观察值（JSON），未知保持 null。从 MechaViz 已连接页面记录导航状态，不启动导航、遥控或建图任务。"
+    }
+  },
+  "settings": {
+    "storage_mode": "local",
+    "batch": "",
+    "log_dir": "",
+    "report_dir": "",
+    "continuous": false,
+    "remote_storage_enabled": false,
+    "remote_storage_url": "",
+    "remote_storage_content": "both",
+    "remote_storage_strategy": "always",
+    "json_upload_enabled": false,
+    "json_upload_url": "",
+    "json_upload_key": "",
+    "series_id": "",
+    "is_final": false,
+    "server_username": "root",
+    "server_password": "root",
+    "mes_server": "",
+    "mes_interface": "",
+    "mes_template": "",
+    "remote_file_server": "",
+    "remote_db_ip": "",
+    "remote_db_table": "",
+    "login_url": "",
+    "login_username": "",
+    "login_password": "",
+    "token_header": "Authorization",
+    "token_prefix": "Bearer "
+  },
+  "sequences": [
+    {
+      "id": "60362540f9a5",
+      "name": "首页、机身与设备配置",
+      "block_number": "10001",
+      "skip": false,
+      "cases": [
+        {
+          "id": "9edbe0a1c746",
+          "case_no": "1000100",
+          "name": "扫码读取产品 SN",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "测试前扫描产品 SN；扫码成功后写入执行页面和报告，未录入则停止本次测试。",
+          "config": {
+            "display": "扫描产品上的 SN 条码或二维码，也可手动输入后按回车确认。",
+            "script": "scripts/scan_sn.py",
+            "function": "scan_sn",
+            "params": [
+              {
+                "name": "params",
+                "type": "dict",
+                "value": {
+                  "prompt": "请扫描或输入高配底盘的产品 SN："
+                },
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "sn",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "产品 SN"
+              },
+              {
+                "item": "success",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "SN 录入成功"
+              }
+            ]
+          }
+        },
+        {
+          "id": "50020ccbbe2a",
+          "case_no": "1000101",
+          "name": "首页概览与机身信息",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "读取首页和机身状态；告警数为 Wafflemaker 返回的近期告警列表条数。",
+          "config": {
+            "display": "读取首页和机身状态；告警数为 Wafflemaker 返回的近期告警列表条数。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_server",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "include_rear_lidar",
+                "type": "bool",
+                "value": "false",
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "model",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "luban",
+                "label": "01 · 首页概览 / 顶部卡片 / 当前机型",
+                "reference": "luban"
+              },
+              {
+                "item": "service_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "02 · 首页概览 / 顶部卡片 / 服务运行",
+                "reference": "7 / 7"
+              },
+              {
+                "item": "required_service_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "6 / 6",
+                "label": "验收范围内的服务运行（不含后雷达）"
+              },
+              {
+                "item": "fault_count",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "04 · 首页概览 / 顶部卡片 / 最近两分钟告警",
+                "reference": "22"
+              },
+              {
+                "item": "body_model",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "05 · 机身信息 / 设备标识 / 当前机型",
+                "reference": "luban"
+              },
+              {
+                "item": "model_source",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "06 · 机身信息 / 设备标识 / 机型来源",
+                "reference": "/run/mecha/roadie/bindings"
+              },
+              {
+                "item": "service_address",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "07 · 机身信息 / 设备标识 / 服务地址",
+                "reference": "http://192.168.88.40:12346/"
+              },
+              {
+                "item": "config_path",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "08 · 机身信息 / 设备标识 / 配置文件",
+                "reference": "/opt/mecha/share/hal_component_configuration/luban.yaml"
+              },
+              {
+                "item": "device_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "已启用 7 / 总计 7",
+                "label": "09 · 机身信息 / 设备标识 / 设备数量",
+                "reference": "已启用 7 / 总计 7"
+              },
+              {
+                "item": "runtime_errors",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "运行状态查询错误数"
+              }
+            ]
+          }
+        },
+        {
+          "id": "a61c84c897d8",
+          "case_no": "1000501",
+          "name": "系统运行状态",
+          "type": "measurement",
+          "timeout_ms": 12000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "CPU 和内存占用使用原始百分比（0–100）；运行时间单位为秒。动态读数请按工位规范手填阈值。",
+          "config": {
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_system",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "display": "CPU 和内存占用使用原始百分比（0–100）；运行时间单位为秒。动态读数请按工位规范手填阈值。",
+            "returns": [
+              {
+                "item": "cpu_percent",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "11 · 系统运行状态 / 资源负载 / CPU 使用率",
+                "reference": "26.7%"
+              },
+              {
+                "item": "cpu_cores",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "12 · 系统运行状态 / 资源负载 / CPU 核心",
+                "reference": "8"
+              },
+              {
+                "item": "memory_used_pct",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "13 · 系统运行状态 / 资源负载 / 内存使用",
+                "reference": "1.0 GiB / 7.7 GiB (13.1%)"
+              },
+              {
+                "item": "memory_used_bytes",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "13 · 已用内存（字节）"
+              },
+              {
+                "item": "memory_total_bytes",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "13 · 总内存（字节）"
+              },
+              {
+                "item": "load_average",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "14 · 系统运行状态 / 资源负载 / 系统负载 (1/5/15m)",
+                "reference": "3.73 / 0.91 / 0.30"
+              },
+              {
+                "item": "load_average.0",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "14 · 1 分钟负载"
+              },
+              {
+                "item": "load_average.1",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "14 · 5 分钟负载"
+              },
+              {
+                "item": "load_average.2",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "14 · 15 分钟负载"
+              },
+              {
+                "item": "uptime_seconds",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "15 · 系统运行状态 / 资源负载 / 运行时间",
+                "reference": "0 分 28 秒"
+              },
+              {
+                "item": "hostname",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "16 · 系统运行状态 / 资源负载 / 主机名",
+                "reference": "rockchip"
+              },
+              {
+                "item": "os_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "17 · 系统运行状态 / 资源负载 / 操作系统",
+                "reference": "Ubuntu 22.04.5 LTS"
+              },
+              {
+                "item": "kernel_release",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "18 · 系统运行状态 / 资源负载 / 内核版本",
+                "reference": "6.1.99"
+              },
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "系统信息读取成功"
+              }
+            ]
+          }
+        },
+        {
+          "id": "adf68f74f7c9",
+          "case_no": "1000102",
+          "name": "设备标识、驱动与配置",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "逐项读取 Wafflemaker 磁盘配置和服务状态，配置值不代表硬件回读。",
+          "config": {
+            "display": "逐项读取 Wafflemaker 磁盘配置和服务状态，配置值不代表硬件回读。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_configuration",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "angstrong_camera_front.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "30 · 前视深度相机 / 设备状态 / 设备标识",
+                "reference": "angstrong_camera_front"
+              },
+              {
+                "item": "angstrong_camera_front.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "30 · 前视深度相机 / 服务状态"
+              },
+              {
+                "item": "angstrong_camera_front.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "AngstrongCameraDriver",
+                "label": "31 · 前视深度相机 / 配置参数 / driver_name",
+                "reference": "AngstrongCameraDriver"
+              },
+              {
+                "item": "angstrong_camera_front.rgb",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "32 · 前视深度相机 / 配置参数 / 彩色流 (RGB)",
+                "reference": "640×360@30"
+              },
+              {
+                "item": "angstrong_camera_front.depth",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "33 · 前视深度相机 / 配置参数 / 深度流 (Depth)",
+                "reference": "640×480@30；depth_output=640×360"
+              },
+              {
+                "item": "angstrong_camera_front.depth_output",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "33 · 深度流输出配置"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "44 · 前向激光雷达 / 设备状态 / 设备标识",
+                "reference": "robosense_lidar_sensor_front"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "44 · 前向激光雷达 / 服务状态"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "RoboSenseLidarDriver",
+                "label": "45 · 前向激光雷达 / 配置参数 / driver_name",
+                "reference": "RoboSenseLidarDriver"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.difop_port",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "7788",
+                "label": "46 · 前向激光雷达 / 配置参数 / difop_port",
+                "reference": "7788"
+              },
+              {
+                "item": "odometry_sensor.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "57 · 轮式里程计 / 设备状态 / 设备标识",
+                "reference": "odometry_sensor"
+              },
+              {
+                "item": "odometry_sensor.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "57 · 轮式里程计 / 服务状态"
+              },
+              {
+                "item": "odometry_sensor.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "ZlacOdometrySensorDriver",
+                "label": "58 · 轮式里程计 / 配置参数 / driver_name",
+                "reference": "ZlacOdometrySensorDriver"
+              },
+              {
+                "item": "wheels.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "69 · 底盘电机驱动 / 设备状态 / 设备标识",
+                "reference": "wheels"
+              },
+              {
+                "item": "wheels.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "69 · 底盘电机驱动 / 服务状态"
+              },
+              {
+                "item": "wheels.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "ZlacChassisDriver",
+                "label": "70 · 底盘电机驱动 / 配置参数 / driver_name",
+                "reference": "ZlacChassisDriver"
+              },
+              {
+                "item": "wheels.cmd_timeout_ms",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "500",
+                "label": "71 · 底盘电机驱动 / 配置参数 / 控制时序",
+                "reference": "accel_time_ms=10；decel_time_ms=10；cmd_timeout_ms=500"
+              },
+              {
+                "item": "wheels.accel_time_ms",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "10",
+                "label": "71 · 加速时间 (ms)"
+              },
+              {
+                "item": "wheels.decel_time_ms",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "10",
+                "label": "71 · 减速时间 (ms)"
+              },
+              {
+                "item": "battery_device.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "75 · 电池管理 BMS / 设备状态 / 设备标识",
+                "reference": "battery_device"
+              },
+              {
+                "item": "battery_device.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "75 · 电池管理 BMS / 服务状态"
+              },
+              {
+                "item": "battery_device.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "BatterySensorDriver",
+                "label": "76 · 电池管理 BMS / 配置参数 / driver_name",
+                "reference": "BatterySensorDriver"
+              },
+              {
+                "item": "sonar_sensor.device_name_readback",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "83 · 超声波雷达 / 设备状态 / 设备标识",
+                "reference": "sonar_sensor"
+              },
+              {
+                "item": "sonar_sensor.service_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "83 · 超声波雷达 / 服务状态"
+              },
+              {
+                "item": "sonar_sensor.driver_name",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "SonarSensorDriver",
+                "label": "84 · 超声波雷达 / 配置参数 / driver_name",
+                "reference": "SonarSensorDriver"
+              },
+              {
+                "item": "wheels.can_bus",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "can0"
+              },
+              {
+                "item": "wheels.track_width",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0.4731"
+              },
+              {
+                "item": "wheels.wheel_radius",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0.0985"
+              },
+              {
+                "item": "odometry_sensor.can_bus",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "can0"
+              },
+              {
+                "item": "odometry_sensor.wheel_radius",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0.0985"
+              },
+              {
+                "item": "battery_device.can_bus",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "can0"
+              },
+              {
+                "item": "battery_device.node_id",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "17"
+              },
+              {
+                "item": "sonar_sensor.can_bus",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "can0"
+              },
+              {
+                "item": "sonar_sensor.device_count",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "4"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.msop_port",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "6699"
+              },
+              {
+                "item": "robosense_lidar_sensor_front.imu_port",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "6688"
+              }
+            ]
+          }
+        },
+        {
+          "id": "734628c280b4",
+          "case_no": "1000104",
+          "name": "板端配置文件存在性检查",
+          "type": "measurement",
+          "timeout_ms": 45000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "通过只读 SFTP 分别检查两个板端配置文件，缺失或无法确认时该用例失败。",
+          "config": {
+            "display": "只查询 /etc/default/bt-navigation-manager 和 /etc/default/lightning 的文件属性；不读取内容，不修改板端。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_required_files",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_user",
+                "type": "str",
+                "value": "chassis_ssh_user",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_port",
+                "type": "int",
+                "value": "chassis_ssh_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "bt_navigation_manager_exists",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "/etc/default/bt-navigation-manager"
+              },
+              {
+                "item": "lightning_exists",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "/etc/default/lightning"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "d632a70af3dd",
+      "name": "控制状态与界面观测",
+      "block_number": "10005",
+      "skip": false,
+      "cases": [
+        {
+          "id": "5048f0a7a135",
+          "case_no": "1000103",
+          "name": "底盘控制安全状态检查",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "只读控制模式和运动学配置，不发送运动指令；不要求切到手动模式。",
+          "config": {
+            "display": "只读控制模式和运动学配置，不发送运动指令；不要求切到手动模式。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motion_safety",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "drive_mode",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "19 · 设备控制 / 底盘控制模式 / 底盘控制模式",
+                "reference": "手动模式（已接管）"
+              },
+              {
+                "item": "manual_owned",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "19 · Wafflemaker 手动接管状态"
+              },
+              {
+                "item": "limits.max_linear_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "1.5",
+                "label": "24 · 设备控制 / 运动学与安全限制 / 最大线速度",
+                "reference": "1.50 m/s"
+              },
+              {
+                "item": "limits.max_angular_velocity_radps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "6.33~6.35",
+                "label": "25 · 设备控制 / 运动学与安全限制 / 最大角速度",
+                "reference": "6.34 rad/s"
+              },
+              {
+                "item": "limits.max_wheel_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "1.4999~1.5001",
+                "label": "26 · 设备控制 / 运动学与安全限制 / 轮缘速度上限",
+                "reference": "1.50 m/s"
+              },
+              {
+                "item": "limits.track_width_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.4730~0.4732",
+                "label": "27 · 设备控制 / 运动学与安全限制 / 轮距 (Track Width)",
+                "reference": "0.473 m"
+              },
+              {
+                "item": "limits.hal_cmd_timeout_ms",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "500",
+                "label": "28 · 设备控制 / 运动学与安全限制 / HAL 命令超时",
+                "reference": "500 ms"
+              },
+              {
+                "item": "limits.freshness_ms",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "300",
+                "label": "29 · 设备控制 / 运动学与安全限制 / 输入保活窗口",
+                "reference": "300 ms"
+              },
+              {
+                "item": "available",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "控制接口可用"
+              },
+              {
+                "item": "mode_available",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "控制模式可用"
+              },
+              {
+                "item": "limits_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "限值有效"
+              }
+            ]
+          }
+        },
+        {
+          "id": "615d4ad9e0ba",
+          "case_no": "1000502",
+          "name": "设备控制界面读数（手工）",
+          "type": "measurement",
+          "timeout_ms": 12000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "运行前在「变量管理」录入本次观察值，未录入显示「未取得」。从现有 Wafflemaker 浏览器页面只读观察速度和滑块上限，不切换模式或下发指令。",
+          "config": {
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "record_manual_observations",
+            "params": [
+              {
+                "name": "observations",
+                "type": "dict",
+                "value": "chassis_control_observations",
+                "source": "variable"
+              }
+            ],
+            "display": "运行前在「变量管理」录入本次观察值，未录入显示「未取得」。从现有 Wafflemaker 浏览器页面只读观察速度和滑块上限，不切换模式或下发指令。",
+            "returns": [
+              {
+                "item": "observations.target_v_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "20 · 设备控制 / 实时控制指令 / 目标线速度 (v)",
+                "reference": "0.00 m/s"
+              },
+              {
+                "item": "observations.target_w_radps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "21 · 设备控制 / 实时控制指令 / 目标角速度 (w)",
+                "reference": "0.00 rad/s"
+              },
+              {
+                "item": "observations.forward_limit_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "22 · 设备控制 / 实时控制指令 / 前进速度上限",
+                "reference": "0.25 m/s"
+              },
+              {
+                "item": "observations.turn_limit_radps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "23 · 设备控制 / 实时控制指令 / 转向速度上限",
+                "reference": "0.50 rad/s"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "d7716fa973b5",
+      "name": "板端网络信息",
+      "block_number": "10006",
+      "skip": false,
+      "cases": [
+        {
+          "id": "197592469b16",
+          "case_no": "1000601",
+          "name": "板端网卡链路状态",
+          "type": "measurement",
+          "timeout_ms": 12000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "按网卡名读取当前链路状态及 IPv4、IPv6 地址。",
+          "config": {
+            "display": "按网卡名读取当前链路状态及 IPv4、IPv6 地址。地址默认仅记录。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_network",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "interfaces.dummy0.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "89 · 板端网络信息 / 网卡接口 / dummy0",
+                "reference": "down"
+              },
+              {
+                "item": "interfaces.dummy0.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "dummy0 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.dummy0.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "dummy0 · IPv6 地址"
+              },
+              {
+                "item": "interfaces.eth0.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "up",
+                "label": "90 · 板端网络信息 / 网卡接口 / eth0",
+                "reference": "up"
+              },
+              {
+                "item": "interfaces.eth0.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "eth0 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.eth0.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "eth0 · IPv6 地址"
+              },
+              {
+                "item": "interfaces.eth1.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "up",
+                "label": "91 · 板端网络信息 / 网卡接口 / eth1",
+                "reference": "up"
+              },
+              {
+                "item": "interfaces.eth1.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "eth1 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.eth1.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "eth1 · IPv6 地址"
+              },
+              {
+                "item": "interfaces.lo.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "unknown",
+                "label": "92 · 板端网络信息 / 网卡接口 / lo",
+                "reference": "unknown"
+              },
+              {
+                "item": "interfaces.lo.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "lo · IPv4 地址"
+              },
+              {
+                "item": "interfaces.lo.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "lo · IPv6 地址"
+              },
+              {
+                "item": "interfaces.wlan0.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "up",
+                "label": "93 · 板端网络信息 / 网卡接口 / wlan0",
+                "reference": "up"
+              },
+              {
+                "item": "interfaces.wlan0.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wlan0 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.wlan0.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wlan0 · IPv6 地址"
+              },
+              {
+                "item": "interfaces.wlan1.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "up",
+                "label": "板端网络信息 / 网卡接口 / wlan1"
+              },
+              {
+                "item": "interfaces.wlan1.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wlan1 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.wlan1.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wlan1 · IPv6 地址"
+              },
+              {
+                "item": "interfaces.wwan0.link",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "unknown",
+                "label": "94 · 板端网络信息 / 网卡接口 / wwan0",
+                "reference": "unknown"
+              },
+              {
+                "item": "interfaces.wwan0.ipv4",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wwan0 · IPv4 地址"
+              },
+              {
+                "item": "interfaces.wwan0.ipv6",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "wwan0 · IPv6 地址"
+              },
+              {
+                "item": "read_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "网络信息读取成功"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "2bf4df164a60",
+      "name": "传感器数据流和电机反馈",
+      "block_number": "10002",
+      "skip": false,
+      "cases": [
+        {
+          "id": "daa4280634b6",
+          "case_no": "1000300",
+          "name": "采集前安全确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "pause",
+          "skip": false,
+          "description": "请确认底盘静止、现场安全，没有导航或其它测试任务占用设备。\n计划将读取实时传感器数据和前向雷达点云，不会发送运动指令。",
+          "config": {
+            "title": "开始底盘采集前确认",
+            "content": "请确认底盘静止、现场安全，没有导航或其它测试任务占用设备。\n计划将读取实时传感器数据和前向雷达点云，不会发送运动指令。",
+            "btn_true": "确认，继续",
+            "btn_false": "取消并停止",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "7624b5fa3721",
+          "case_no": "1000201",
+          "name": "传感器实时数据流检查",
+          "type": "measurement",
+          "timeout_ms": 30000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "统计界面已观察流更新数，独立判定单前雷达底盘应有的 9 路有效数据流。读取各路最新非过期的相机、前雷达 IMU、里程计和 BMS 值，并检查四路超声波数据流。",
+          "config": {
+            "display": "统计界面已观察流更新数，独立判定单前雷达底盘应有的 9 路有效数据流。读取各路最新非过期的相机、前雷达 IMU、里程计和 BMS 值，并检查四路超声波数据流。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "wait_s",
+                "type": "float",
+                "value": 5.0,
+                "source": "value"
+              },
+              {
+                "name": "include_rear_lidar",
+                "type": "bool",
+                "value": false,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "observed_streams_summary",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "03 · 首页概览 / 顶部卡片 / 正在更新的数据",
+                "reference": "9 / 9"
+              },
+              {
+                "item": "acquisition_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "RUNNING",
+                "label": "10 · 机身信息 / 设备标识 / 数据查看状态",
+                "reference": "已开启 (RUNNING)"
+              },
+              {
+                "item": "camera_rgb",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "camera_depth",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "front_imu",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "odometry",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "sonar_0",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "sonar_1",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "sonar_2",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "sonar_3",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "battery_status",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "valid_streams",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "message",
+                "type": "str",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "有效数据流 9 / 9"
+              },
+              {
+                "item": "values.camera_rgb.resolution",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "34 · 前视深度相机 / 彩色图像 (RGB) / 分辨率",
+                "reference": "640×360"
+              },
+              {
+                "item": "values.camera_rgb.valid_pixels",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "35 · 前视深度相机 / 彩色图像 (RGB) / 有效像素",
+                "reference": "230400"
+              },
+              {
+                "item": "values.camera_depth.resolution",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "36 · 前视深度相机 / 深度图像 (Depth) / 分辨率",
+                "reference": "640×360"
+              },
+              {
+                "item": "values.camera_depth.valid_pixels",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "37 · 前视深度相机 / 深度图像 (Depth) / 有效像素",
+                "reference": "38492"
+              },
+              {
+                "item": "values.camera_depth.all_zero",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "38 · 前视深度相机 / 数据通道 / camera(depth)#0 · all_zero",
+                "reference": "False"
+              },
+              {
+                "item": "values.camera_depth.bytes_per_pixel",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "39 · 前视深度相机 / 数据通道 / camera(depth)#0 · bytes_per_pixel",
+                "reference": "2"
+              },
+              {
+                "item": "values.camera_depth.height",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "40 · 前视深度相机 / 数据通道 / camera(depth)#0 · height",
+                "reference": "360"
+              },
+              {
+                "item": "values.camera_depth.invalid_pixels",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "41 · 前视深度相机 / 数据通道 / camera(depth)#0 · invalid_pixels",
+                "reference": "191908"
+              },
+              {
+                "item": "values.camera_depth.pixel_format",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "42 · 前视深度相机 / 数据通道 / camera(depth)#0 · pixel_format",
+                "reference": "Y16"
+              },
+              {
+                "item": "values.camera_depth.preview_height",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "43 · 前视深度相机 / 数据通道 / camera(depth)#0 · preview_height",
+                "reference": "90"
+              },
+              {
+                "item": "values.front_imu.angular_velocity_x",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "51 · 前向激光雷达 / IMU 数据通道 / imu#0 · angular_velocity_x",
+                "reference": "0.00239684503"
+              },
+              {
+                "item": "values.front_imu.angular_velocity_y",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "52 · 前向激光雷达 / IMU 数据通道 / imu#0 · angular_velocity_y",
+                "reference": "-0.00506000593"
+              },
+              {
+                "item": "values.front_imu.angular_velocity_z",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "53 · 前向激光雷达 / IMU 数据通道 / imu#0 · angular_velocity_z",
+                "reference": "-0.00239684503"
+              },
+              {
+                "item": "values.front_imu.linear_acceleration_x",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "54 · 前向激光雷达 / IMU 数据通道 / imu#0 · linear_acceleration_x",
+                "reference": "3.574543"
+              },
+              {
+                "item": "values.front_imu.linear_acceleration_y",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "55 · 前向激光雷达 / IMU 数据通道 / imu#0 · linear_acceleration_y",
+                "reference": "-0.00359130255"
+              },
+              {
+                "item": "values.front_imu.linear_acceleration_z",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "56 · 前向激光雷达 / IMU 数据通道 / imu#0 · linear_acceleration_z",
+                "reference": ""
+              },
+              {
+                "item": "values.odometry.left_relative_distance",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "59 · 轮式里程计 / 数据通道 / odometry#0 · left_relative_distance",
+                "reference": "0.000113322829"
+              },
+              {
+                "item": "values.odometry.left_velocity",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "60 · 轮式里程计 / 数据通道 / odometry#0 · left_velocity",
+                "reference": "0.00515744789"
+              },
+              {
+                "item": "values.odometry.right_relative_distance",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "61 · 轮式里程计 / 数据通道 / odometry#0 · right_relative_distance",
+                "reference": "7.55485526e-05"
+              },
+              {
+                "item": "values.odometry.right_velocity",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "62 · 轮式里程计 / 数据通道 / odometry#0 · right_velocity",
+                "reference": "0.00309446873"
+              },
+              {
+                "item": "values.battery_status.battery_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "77 · 电池管理 BMS / 数据通道 / battery_status#0 · battery_voltage",
+                "reference": "53"
+              },
+              {
+                "item": "values.battery_status.current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "78 · 电池管理 BMS / 数据通道 / battery_status#0 · current",
+                "reference": "-1.20019531"
+              },
+              {
+                "item": "values.battery_status.flow",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "79 · 电池管理 BMS / 数据通道 / battery_status#0 · flow",
+                "reference": "3"
+              },
+              {
+                "item": "values.battery_status.fully_charged",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "80 · 电池管理 BMS / 数据通道 / battery_status#0 · fully_charged",
+                "reference": "False"
+              },
+              {
+                "item": "values.battery_status.fully_charged_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "81 · 电池管理 BMS / 数据通道 / battery_status#0 · fully_charged_valid",
+                "reference": "False"
+              },
+              {
+                "item": "values.battery_status.pack_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "82 · 电池管理 BMS / 数据通道 / battery_status#0 · pack_voltage",
+                "reference": "0"
+              }
+            ]
+          }
+        },
+        {
+          "id": "9bbda6735466",
+          "case_no": "1000202",
+          "name": "左右轮反馈与故障码检查",
+          "type": "measurement",
+          "timeout_ms": 28000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "读取新鲜轮端反馈；未提供或无效的电流等数据不当作零。",
+          "config": {
+            "display": "读取新鲜轮端反馈；未提供或无效的电流等数据不当作零。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_motor_feedback",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "wait_s",
+                "type": "float",
+                "value": 3.0,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "drive_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "72 · 底盘电机驱动 / 电机状态与轮端遥测 / 驱动状态",
+                "reference": "Disabled"
+              },
+              {
+                "item": "left_comm_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "73 · 底盘电机驱动 / 左轮 (Left) / 通信",
+                "reference": "正常"
+              },
+              {
+                "item": "left_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "左轮 · 故障码"
+              },
+              {
+                "item": "left_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮 · 母线电压 (V)"
+              },
+              {
+                "item": "left_current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮 · 电流"
+              },
+              {
+                "item": "left_temperature",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮 · 温度 (℃)"
+              },
+              {
+                "item": "left_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮 · 实际轮缘速度 (m/s)"
+              },
+              {
+                "item": "left_target_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "左轮 · 已提交目标轮速 (m/s)"
+              },
+              {
+                "item": "right_comm_ok",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true",
+                "label": "74 · 底盘电机驱动 / 右轮 (Right) / 通信",
+                "reference": "正常"
+              },
+              {
+                "item": "right_fault_code",
+                "type": "int",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "0",
+                "label": "右轮 · 故障码"
+              },
+              {
+                "item": "right_voltage",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮 · 母线电压 (V)"
+              },
+              {
+                "item": "right_current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮 · 电流"
+              },
+              {
+                "item": "right_temperature",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮 · 温度 (℃)"
+              },
+              {
+                "item": "right_velocity_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮 · 实际轮缘速度 (m/s)"
+              },
+              {
+                "item": "right_target_mps",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "右轮 · 已提交目标轮速 (m/s)"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "f782ed779d28",
+      "name": "超声波雷达逐路测距",
+      "block_number": "10009",
+      "skip": false,
+      "cases": [
+        {
+          "id": "0fb3b8828317",
+          "case_no": "1000901",
+          "name": "超声波雷达 range#0 10 cm 测距",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "请在 range#0 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+          "config": {
+            "display": "请在 range#0 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "confirmation": {
+              "title": "超声波雷达 range#0 10 cm 测距",
+              "content": "请在 range#0 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            },
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": 0,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.12",
+                "label": "85 · 超声波雷达 / 测距通道 / range#0 · range（m）",
+                "reference": "0.125"
+              }
+            ]
+          }
+        },
+        {
+          "id": "2487ac57989e",
+          "case_no": "1000902",
+          "name": "超声波雷达 range#1 10 cm 测距",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "请在 range#1 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+          "config": {
+            "display": "请在 range#1 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "confirmation": {
+              "title": "超声波雷达 range#1 10 cm 测距",
+              "content": "请在 range#1 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            },
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": 1,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.12",
+                "label": "86 · 超声波雷达 / 测距通道 / range#1 · range（m）",
+                "reference": "0.125"
+              }
+            ]
+          }
+        },
+        {
+          "id": "6a399bb5ac7d",
+          "case_no": "1000903",
+          "name": "超声波雷达 range#2 10 cm 测距",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "请在 range#2 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+          "config": {
+            "display": "请在 range#2 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "confirmation": {
+              "title": "超声波雷达 range#2 10 cm 测距",
+              "content": "请在 range#2 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            },
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": 2,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.12",
+                "label": "87 · 超声波雷达 / 测距通道 / range#2 · range（m）",
+                "reference": "0.182000011"
+              }
+            ]
+          }
+        },
+        {
+          "id": "0094b51ee1a5",
+          "case_no": "1000904",
+          "name": "超声波雷达 range#3 10 cm 测距",
+          "type": "measurement",
+          "timeout_ms": 32000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "请在 range#3 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+          "config": {
+            "display": "请在 range#3 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_sonar_distance",
+            "confirmation": {
+              "title": "超声波雷达 range#3 10 cm 测距",
+              "content": "请在 range#3 对应的超声波探头正前方 10 cm 处放置障碍物。移开上一项使用的障碍物。放置到位后点击「确认，开始测距」，保持障碍物不动，直至该项测量完成。",
+              "btn_true": "确认，开始测距",
+              "btn_false": "未就绪，结束本项"
+            },
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "channel",
+                "type": "int",
+                "value": 3,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "range_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0.08~0.12",
+                "label": "88 · 超声波雷达 / 测距通道 / range#3 · range（m）",
+                "reference": "0.0860000029"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "b8d1660a9f16",
+      "name": "雷达点云检查",
+      "block_number": "10003",
+      "skip": false,
+      "cases": [
+        {
+          "id": "bb61259539c1",
+          "case_no": "1000301",
+          "name": "前向雷达点云自动判定",
+          "type": "measurement",
+          "timeout_ms": 40000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "保留 Wafflemaker 3D 点云预览，自动判定连续有效点云；帧点数取窗口最小值，XYZ 取采样窗口极值，可分别配置阈值。",
+          "config": {
+            "display": "保留 Wafflemaker 3D 点云预览，自动判定连续有效点云；帧点数取窗口最小值，XYZ 取采样窗口极值，可分别配置阈值。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_point_cloud",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "device",
+                "type": "str",
+                "value": "robosense_lidar_sensor_front",
+                "source": "value"
+              },
+              {
+                "name": "duration_s",
+                "type": "float",
+                "value": 8.0,
+                "source": "value"
+              },
+              {
+                "name": "preview_points",
+                "type": "int",
+                "value": 2000,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "points_count",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "99",
+                "label": "47 · 前向激光雷达 / 3D 点云预览 / HAL 帧点数",
+                "reference": "39535"
+              },
+              {
+                "item": "x_range_m",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "48 · 前向激光雷达 / 3D 点云预览 / 点云范围 X",
+                "reference": "[-9.81, 6.09] m"
+              },
+              {
+                "item": "y_range_m",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "49 · 前向激光雷达 / 3D 点云预览 / 点云范围 Y",
+                "reference": "[-5.26, 25.83] m"
+              },
+              {
+                "item": "z_range_m",
+                "type": "list",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "50 · 前向激光雷达 / 3D 点云预览 / 点云范围 Z",
+                "reference": "[-0.03, 13.20] m"
+              },
+              {
+                "item": "frames",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1"
+              },
+              {
+                "item": "valid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0"
+              },
+              {
+                "item": "invalid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "invalid_ratio",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~0.20"
+              },
+              {
+                "item": "counts_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "bounds_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "x_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "x_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "y_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "y_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "z_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "z_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              }
+            ]
+          }
+        },
+        {
+          "id": "b466a810de4c",
+          "case_no": "1000303",
+          "name": "前向雷达实时点云人工确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "在弹窗内查看前向激光雷达的实时 XY 俯视点云。",
+          "config": {
+            "title": "前向激光雷达实时点云",
+            "content": "观察下方点云俯视图。确认帧号持续变化、周围物体轮廓正常后，点击「点云正常」。",
+            "preview_session": {
+              "script": "scripts/chassis/wafflemaker_chassis_test.py",
+              "function": "point_cloud_preview_session",
+              "params": [
+                {
+                  "name": "ip",
+                  "type": "str",
+                  "value": "wafflemaker_ip",
+                  "source": "variable"
+                },
+                {
+                  "name": "port",
+                  "type": "int",
+                  "value": "wafflemaker_port",
+                  "source": "variable"
+                },
+                {
+                  "name": "device",
+                  "type": "str",
+                  "value": "robosense_lidar_sensor_front",
+                  "source": "value"
+                }
+              ]
+            },
+            "btn_true": "点云正常",
+            "btn_false": "点云异常或未确认",
+            "result_var": "",
+            "modal": true
+          }
+        },
+        {
+          "id": "00dc7a93157f",
+          "case_no": "1000302",
+          "name": "后向雷达点云自动判定",
+          "type": "measurement",
+          "timeout_ms": 40000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": true,
+          "description": "当前底盘未安装后雷达，本用例默认跳过。",
+          "config": {
+            "display": "当前底盘未安装后雷达，本用例默认跳过。 在采样窗口统计不同帧数、最少总点数和有效点数、最多无效点数、最高无效点比例、全窗坐标极值；位置极值默认仅记录。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_point_cloud",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "device",
+                "type": "str",
+                "value": "robosense_lidar_sensor_rear",
+                "source": "value"
+              },
+              {
+                "name": "duration_s",
+                "type": "float",
+                "value": 8.0,
+                "source": "value"
+              },
+              {
+                "name": "preview_points",
+                "type": "int",
+                "value": 2000,
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "frames",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "1"
+              },
+              {
+                "item": "points_count",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "99"
+              },
+              {
+                "item": "valid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0"
+              },
+              {
+                "item": "invalid_points",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "invalid_ratio",
+                "type": "float",
+                "bind_var": "",
+                "judge": "范围内",
+                "threshold": "0~0.20"
+              },
+              {
+                "item": "counts_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "bounds_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "等于",
+                "threshold": "true"
+              },
+              {
+                "item": "x_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "x_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "y_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "y_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "z_min_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              },
+              {
+                "item": "z_max_m",
+                "type": "float",
+                "bind_var": "",
+                "judge": "",
+                "threshold": ""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "be6f3541ace8",
+      "name": "前视深度相机画面确认",
+      "block_number": "10008",
+      "skip": false,
+      "cases": [
+        {
+          "id": "783f454d12b9",
+          "case_no": "1000801",
+          "name": "前视深度相机实时画面人工确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "人工确认前视相机的 RGB 与深度实时画面。",
+          "config": {
+            "title": "前视深度相机实时画面",
+            "content": "查看下方 RGB 彩色和深度预览。确认两路帧号持续变化、画面正常后，点击「画面正常」。",
+            "preview_session": {
+              "script": "scripts/chassis/wafflemaker_chassis_test.py",
+              "function": "camera_preview_session",
+              "params": [
+                {
+                  "name": "ip",
+                  "type": "str",
+                  "value": "wafflemaker_ip",
+                  "source": "variable"
+                },
+                {
+                  "name": "port",
+                  "type": "int",
+                  "value": "wafflemaker_port",
+                  "source": "variable"
+                }
+              ]
+            },
+            "btn_true": "画面正常",
+            "btn_false": "画面异常或未确认",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "5bc58190f06d",
+      "name": "建图导航观测",
+      "block_number": "10007",
+      "skip": false,
+      "cases": [
+        {
+          "id": "8b94a7d87465",
+          "case_no": "1000701",
+          "name": "建图导航（MechaViz 手工）",
+          "type": "measurement",
+          "timeout_ms": 12000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "运行前在「变量管理」录入本次观察值，未录入显示「未取得」。从 MechaViz 已连接页面记录导航状态，不启动导航、遥控或建图任务。",
+          "config": {
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "record_manual_observations",
+            "params": [
+              {
+                "name": "observations",
+                "type": "dict",
+                "value": "chassis_navigation_observations",
+                "source": "variable"
+              }
+            ],
+            "display": "运行前在「变量管理」录入本次观察值，未录入显示「未取得」。从 MechaViz 已连接页面记录导航状态，不启动导航、遥控或建图任务。",
+            "returns": [
+              {
+                "item": "observations.service_address",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "63 · 建图导航 / 连接状态 / 服务地址 / 端口",
+                "reference": "192.168.88.10 : 50051"
+              },
+              {
+                "item": "observations.controller_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "64 · 建图导航 / 连接状态 / 手柄控制",
+                "reference": "零速保持（会话未释放）"
+              },
+              {
+                "item": "observations.robot_state",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "65 · 建图导航 / 机器人状态 / 机器人",
+                "reference": "rockchip"
+              },
+              {
+                "item": "observations.pose",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "66 · 建图导航 / 定位信息 / 定位位姿",
+                "reference": "暂不可用"
+              },
+              {
+                "item": "observations.map_tiles",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "67 · 建图导航 / 定位信息 / 定位地图",
+                "reference": "77 块瓦片"
+              },
+              {
+                "item": "observations.current_map",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "68 · 建图导航 / 地图与任务 / 当前地图",
+                "reference": "123"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "d8bad033c587",
+      "name": "结果确认",
+      "block_number": "10004",
+      "skip": false,
+      "cases": [
+        {
+          "id": "3a16186df97d",
+          "case_no": "1000401",
+          "name": "底盘测试结果确认",
+          "type": "pop",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "请查看测试报告和失败用例详情，确认是否接受本次底盘测试结果。",
+          "config": {
+            "title": "底盘测试完成",
+            "content": "请查看测试报告和失败用例详情，确认是否接受本次底盘测试结果。",
+            "btn_true": "确认，继续",
+            "btn_false": "取消并停止",
+            "result_var": "",
+            "modal": true
+          }
+        }
+      ]
+    }
+  ]
+}

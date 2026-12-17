@@ -620,6 +620,7 @@ class ExecutePage:
                 pass
 
     def _on_pop_requested(self, config):
+        dlg = None
         try:
             dlg = PopDialog(config, self.ui)
             result = dlg.exec_() == QDialog.Accepted
@@ -627,6 +628,9 @@ class ExecutePage:
             syslog.exception("弹出人机交互窗口失败，按取消处理")
             self.append_log("弹窗显示异常，已按（取消）继续执行")
             result = False
+        finally:
+            if dlg is not None:
+                dlg.deleteLater()
         self.engine.pop_result = result
         self.engine.pop_requested.set()
 

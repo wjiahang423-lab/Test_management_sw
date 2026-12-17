@@ -225,6 +225,17 @@ class DelayForm(BaseCaseForm):
 class PopForm(BaseCaseForm):
     form_file = UI_FILES["pop"]
 
+    def _after_load(self):
+        self.preview_url = QLineEdit()
+        self.preview_interactive = QCheckBox("允许在页面内操作设备")
+        self.preview_interactive.setToolTip(
+            "仅用于需要人工控制设备的测试。勾选后网页可以向 Wafflemaker 发送控制请求。")
+        self.preview_session = None
+        self.script_preview = False
+        self.preview_url.setPlaceholderText("可选，例如 http://${wafflemaker_ip}:${wafflemaker_port}/")
+        self.widget.formLayout.addRow("实时预览地址：", self.preview_url)
+        self.widget.formLayout.addRow("页面交互：", self.preview_interactive)
+
     def refresh(self, variables):
         cb = self.widget.comboBox_resultVar
         current = cb.currentText()
@@ -235,7 +246,7 @@ class PopForm(BaseCaseForm):
             cb.setCurrentText(current)
 
     def get_config(self):
-        return {
+        cfg = {
             "title": self.widget.lineEdit_title.text().strip() or "提示",
             "content": self.widget.textEdit_content.toPlainText(),
             "btn_true": self.widget.lineEdit_btnTrue.text().strip() or "确认",
@@ -243,6 +254,13 @@ class PopForm(BaseCaseForm):
             "result_var": self.widget.comboBox_resultVar.currentText().strip(),
             "modal": self.widget.comboBox_modal.currentIndex() == 0,
         }
+        if self.preview_url.text().strip():
+            cfg["preview_url"] = self.preview_url.text().strip()
+        if self.preview_interactive.isChecked():
+            cfg["allow_web_interaction"] = True
+        if self.preview_session and (self.script_preview or "preview_url" in cfg):
+            cfg["preview_session"] = self.preview_session
+        return cfg
 
     def set_config(self, cfg):
         self.widget.lineEdit_title.setText(cfg.get("title", "提示"))
@@ -251,12 +269,18 @@ class PopForm(BaseCaseForm):
         self.widget.lineEdit_btnFalse.setText(cfg.get("btn_false", "取消"))
         self.widget.comboBox_resultVar.setCurrentText(cfg.get("result_var", ""))
         self.widget.comboBox_modal.setCurrentIndex(0 if cfg.get("modal", True) else 1)
+        self.preview_url.setText(cfg.get("preview_url", ""))
+        self.preview_interactive.setChecked(bool(cfg.get("allow_web_interaction")))
+        self.preview_session = cfg.get("preview_session")
+        self.script_preview = bool(self.preview_session and not cfg.get("preview_url"))
 
 
 class MeasurementForm(BaseCaseForm):
     form_file = UI_FILES["measurement"]
 
     def _after_load(self):
+        self.confirmation = None
+        self.password_prompt = None
         self.widget.btn_browse.clicked.connect(self._browse)
         self.widget.btn_loadFunc.clicked.connect(self._load_functions)
         self.widget.btn_addParam.clicked.connect(self._add_param)
@@ -399,22 +423,32 @@ class MeasurementForm(BaseCaseForm):
             thr_item = rtable.item(row, 4)
             if item0 is None:
                 continue
-            returns.append({
+            row_config = {
                 "item": item0.text(),
                 "type": type_w.currentText() if type_w else "str",
                 "bind_var": bind_w.currentText() if bind_w else "",
                 "judge": judge_w.currentText() if judge_w else "",
                 "threshold": thr_item.text() if thr_item else "",
-            })
-        return {
+            }
+            metadata = item0.data(Qt.UserRole) or {}
+            row_config.update(metadata)
+            returns.append(row_config)
+        cfg = {
             "display": self.widget.lineEdit_display.text().strip(),
             "script": self.widget.lineEdit_script.text().strip(),
             "function": self.widget.comboBox_func.currentText().strip(),
             "params": params,
             "returns": returns,
         }
+        if self.confirmation:
+            cfg["confirmation"] = self.confirmation
+        if self.password_prompt:
+            cfg["password_prompt"] = self.password_prompt
+        return cfg
 
     def set_config(self, cfg):
+        self.confirmation = cfg.get("confirmation")
+        self.password_prompt = cfg.get("password_prompt")
         self.widget.lineEdit_display.setText(cfg.get("display", ""))
         self.widget.lineEdit_script.setText(cfg.get("script", ""))
         self.widget.comboBox_func.clear()
@@ -437,7 +471,13 @@ class MeasurementForm(BaseCaseForm):
         rtable = self.widget.tableWidget_returns
         rtable.setRowCount(len(returns))
         for row, r in enumerate(returns):
-            rtable.setItem(row, 0, QTableWidgetItem(r.get("item", "return")))
+            item = QTableWidgetItem(r.get("item", "return"))
+            metadata = {key: r[key] for key in ("label", "reference") if key in r}
+            item.setData(Qt.UserRole, metadata)
+            if metadata:
+                item.setToolTip("\n".join(filter(None, (r.get("label"),
+                                    "文档参考（不参与判定）：" + r["reference"] if r.get("reference") else ""))))
+            rtable.setItem(row, 0, item)
             rtable.setCellWidget(row, 1, _make_type_combo(r.get("type", "str")))
             bind = _make_combo([], editable=True, default=r.get("bind_var", ""))
             rtable.setCellWidget(row, 2, bind)

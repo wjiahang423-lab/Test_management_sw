@@ -154,6 +154,52 @@
               }
             ]
           }
+        },
+        {
+          "id": "7c1e4b9d2a30",
+          "case_no": "SN_RK3588",
+          "name": "记录 RK3588 SN",
+          "type": "measurement",
+          "timeout_ms": 15000,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "通过 SSH 在板端执行 tr -d '\\0' < /proc/device-tree/serial-number && echo 读取 RK3588 SN；仅记录到执行页面和测试报告，不做判定。",
+          "config": {
+            "display": "通过 SSH 读取板端 /proc/device-tree/serial-number，仅记录 RK3588 SN，不参与合格判定。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "read_rk3588_sn",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_user",
+                "type": "str",
+                "value": "chassis_ssh_user",
+                "source": "variable"
+              },
+              {
+                "name": "ssh_port",
+                "type": "int",
+                "value": "chassis_ssh_port",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "rk3588_sn",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "RK3588 SN"
+              }
+            ]
+          }
         }
       ]
     },
@@ -212,7 +258,7 @@
                 "type": "str",
                 "bind_var": "",
                 "judge": "等于",
-                "threshold": "5 / 5",
+                "threshold": "6 / 6",
                 "label": "02 · 首页概览 / 顶部卡片 / 服务运行",
                 "reference": "7 / 7"
               },
@@ -221,7 +267,7 @@
                 "type": "str",
                 "bind_var": "",
                 "judge": "等于",
-                "threshold": "5 / 5",
+                "threshold": "6 / 6",
                 "label": "验收范围内的服务运行（不含后雷达）"
               },
               {
@@ -2280,6 +2326,78 @@
             "result_var": "",
             "modal": true
           }
+        },
+        {
+          "id": "a3f7c2d10b45",
+          "case_no": "1438030",
+          "name": "获取充电状态",
+          "type": "measurement",
+          "timeout_ms": -1,
+          "retry": 0,
+          "fail_policy": "continue",
+          "skip": false,
+          "description": "冲点桩电插座连接器｜1438030｜接口：wafflemaker\n保持冲点桩接入且电池未满电时，自动读取 BMS 有符号电流和充电相关字段。电流暂按原检测表的 >0 A 判定，现场核对电流方向后可在返回值表修改判定和阈值。记录 flow、fully_charged 和 fully_charged_valid 原始值，flow 的充电枚举待核实。",
+          "config": {
+            "display": "读取 BMS 电流及充电相关字段。测量结束后，按工位规程断开冲点桩连接。",
+            "script": "scripts/chassis/wafflemaker_chassis_test.py",
+            "function": "check_selected_telemetry",
+            "params": [
+              {
+                "name": "ip",
+                "type": "str",
+                "value": "wafflemaker_ip",
+                "source": "variable"
+              },
+              {
+                "name": "port",
+                "type": "int",
+                "value": "wafflemaker_port",
+                "source": "variable"
+              },
+              {
+                "name": "streams",
+                "type": "list",
+                "value": [
+                  "battery_status"
+                ],
+                "source": "value"
+              }
+            ],
+            "returns": [
+              {
+                "item": "values.battery_status.current",
+                "type": "float",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "BMS 有符号电流 (A)"
+              },
+              {
+                "item": "values.battery_status.flow",
+                "type": "int",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS flow 原始值"
+              },
+              {
+                "item": "values.battery_status.fully_charged",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS 满充标志"
+              },
+              {
+                "item": "values.battery_status.fully_charged_valid",
+                "type": "bool",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "BMS 满充标志有效性"
+              }
+            ]
+          }
         }
       ]
     },
@@ -2343,7 +2461,7 @@
       "id": "8fca692a2e08",
       "name": "开关机功能检测",
       "block_number": "14580",
-      "skip": true,
+      "skip": false,
       "cases": [
         {
           "id": "c6263da10bd7",
@@ -2370,25 +2488,56 @@
       "id": "4b3ce07e8300",
       "name": "上装接口检测",
       "block_number": "14700",
-      "skip": true,
+      "skip": false,
       "cases": [
         {
           "id": "ded7c4d6f003",
           "case_no": "1470005",
-          "name": "上装以太网链路检测",
-          "type": "pop",
-          "timeout_ms": -1,
+          "name": "上装EtherCAT通讯检测",
+          "type": "measurement",
+          "timeout_ms": 10000,
           "retry": 0,
           "fail_policy": "continue",
           "skip": false,
-          "description": "上装接口检测｜1470005｜接口：wafflemaker\n方法：1）用上装Ethernet弹簧线连接上装与底盘交换机空闲RJ45端口\n2）读取交换机端口link状态与速率\n3）上装与底盘两端互ping不少于1000包\n4）拔插弹簧线验证链路恢复\n标准：1）端口link up，速率与设计一致\n2）ping丢包率0，时延符合局域网要求\n3）拔插后3s内自动恢复\n4）无CRC错误计数增长\n前提：上装线束已连接；底盘上电；两端IP同网段",
+          "description": "上装接口检测｜1470005｜接口：EtherCAT\n方法：通过 1490005 使用的 EtherCAT 专用网口只读探测从站应答\n标准：EtherCAT 通讯建立成功，应答从站数量 ≥ 1\n前提：上装线束已连接；底盘上电；EtherCAT 专用网口已直连。",
           "config": {
-            "title": "1470005 · 上装以太网链路检测",
-            "content": "检测编号：1470005\n前提条件：上装线束已连接；底盘上电；两端IP同网段\n\n检测方法：\n1）用上装Ethernet弹簧线连接上装与底盘交换机空闲RJ45端口\n2）读取交换机端口link状态与速率\n3）上装与底盘两端互ping不少于1000包\n4）拔插弹簧线验证链路恢复\n\n合格判定标准：\n1）端口link up，速率与设计一致\n2）ping丢包率0，时延符合局域网要求\n3）拔插后3s内自动恢复\n4）无CRC错误计数增长\n\n工位工具：Wafflemaker（地址与高配底盘使用相同计划变量）。按原表观察并确认。",
-            "btn_true": "检测合格",
-            "btn_false": "检测不合格",
-            "result_var": "",
-            "modal": true
+            "display": "按计划变量 column_ethercat_interface 填写的网口，只读广播读取 AL 状态并统计应答从站数量，不初始化从站、不发送过程数据。从站数量 ≥ 1 即判定 EtherCAT 通讯建立成功。",
+            "script": "scripts/chassis/ethercat_column_test.py",
+            "function": "probe_column_bus",
+            "params": [
+              {
+                "name": "interface",
+                "type": "str",
+                "value": "column_ethercat_interface",
+                "source": "variable"
+              }
+            ],
+            "returns": [
+              {
+                "item": "responding_slaves",
+                "type": "int",
+                "bind_var": "",
+                "judge": "大于",
+                "threshold": "0",
+                "label": "EtherCAT 应答从站数量（≥1）"
+              },
+              {
+                "item": "interface",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "EtherCAT 网口"
+              },
+              {
+                "item": "message",
+                "type": "str",
+                "bind_var": "",
+                "judge": "",
+                "threshold": "",
+                "label": "探测信息"
+              }
+            ]
           }
         },
         {

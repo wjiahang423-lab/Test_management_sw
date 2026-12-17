@@ -10,6 +10,8 @@ import inspect
 import os
 import threading
 import time
+from contextlib import nullcontext
+from string import Template
 
 from PyQt5.QtCore import QThread, pyqtSignal
 
@@ -345,13 +347,24 @@ class EngineWorker(QThread):
                 return "timeout"
             time.sleep(0.02)
 
-    def _request_pop(self, config):
+    def _request_pop(self, config, preview=None):
         """Bridge a Pop request to the GUI thread and wait for the operator."""
+        latest = None
+        read_preview = None
+        if preview is not None:
+            kind, read_preview = preview
+            config = {**config, f"{kind}_snapshot": lambda: latest}
         self.sig_request_pop.emit(config)
         while not self.pop_requested.is_set():
             if self.stop_flag.is_set():
                 return False
-            time.sleep(0.05)
+            if read_preview is None:
+                self.pop_requested.wait(0.05)
+            else:
+                frame = read_preview()
+                if frame is not None:
+                    latest = (time.monotonic(), *frame)
+                self.pop_requested.wait(0.5)
         self.pop_requested.clear()
         return self.pop_result
 
@@ -414,6 +427,8 @@ class EngineWorker(QThread):
                 return None
             if self._is_paused() and self._wait_pause():
                 return None
+            self._last_measurement_rows = None
+            self._last_measurement_message = ""
             try:
                 passed, detail = handler(case)
                 if passed is None:
@@ -469,6 +484,7 @@ class EngineWorker(QThread):
         measurements = getattr(self, "_last_measurement_rows", None)
         if measurements:
             result_entry["measurements"] = list(measurements)
+            result_entry["measurement_message"] = self._last_measurement_message
             self._last_measurement_rows = None
         loop_measurements = getattr(self, "_last_loop_measurements", None)
         if loop_measurements:
@@ -576,15 +592,59 @@ class EngineWorker(QThread):
             "btn_false": cfg.get("btn_false", "取消"),
             "timeout_ms": case.timeout_ms,
         }
+        preview_url = cfg.get("preview_url", "").strip()
+        session = cfg.get("preview_session")
+        has_preview = bool(preview_url or session)
+        if has_preview:
+            config["stop_requested"] = self.stop_flag.is_set
+        if preview_url:
+            variables = self.variables.to_dict() if self.variables else {}
+            config["preview_url"] = Template(preview_url).safe_substitute(
+                {name: var["value"] for name, var in variables.items()})
+            if cfg.get("allow_web_interaction"):
+                config["allow_web_interaction"] = True
         self.sig_log.emit("弹出人机交互窗口：{}".format(config["title"]))
         self._logger.info("Pop 标题：{}　内容：{}".format(config["title"], config["content"]))
-        result = self._request_pop(config)
+        result = False
+        confirmed = False
+        preview_kind = None
+        try:
+            manager = nullcontext()
+            if session:
+                factory = load_function(session["script"], session["function"])
+                if factory is None:
+                    raise RuntimeError(last_load_error() or "无法加载预览采集脚本")
+                manager = factory(**self._build_args(session.get("params", [])))
+            with manager as preview:
+                if not self.stop_flag.is_set():
+                    if preview is not None:
+                        preview_kind = preview[0]
+                        if preview_kind == "column":
+                            config["stop_requested"] = lambda: self.stop_flag.is_set() or self.pause_event.is_set()
+                        config.pop("preview_url", None)
+                        result = self._request_pop(config, preview=preview)
+                    else:
+                        result = self._request_pop(config)
+                    confirmed = not self.stop_flag.is_set()
+        except Exception as exc:
+            if not session:
+                raise
+            self.sig_log.emit("实时预览采集异常：{}".format(exc))
+            if preview_kind == "column":
+                return False, str(exc)
+            if not confirmed:
+                return False, "操作员未确认（预览不可用）"
+        if has_preview and not confirmed:
+            return False, "操作员未确认"
         bind = cfg.get("result_var", "")
         if bind:
             self.variables.set_value(bind, result)
         self._logger.info("Pop 操作员选择：{}（绑定变量 {}={}）".format(
             "确认" if result else "取消", bind, result))
-        return result, "操作员选择：{}".format("确认" if result else "取消")
+        selection = "确认" if result else "取消"
+        if has_preview:
+            selection = config["btn_true" if result else "btn_false"]
+        return result, "操作员选择：{}".format(selection)
 
     def _handle_measurement(self, case):
         cfg = case.config or {}
@@ -595,21 +655,56 @@ class EngineWorker(QThread):
         func = load_function(script, func_name)
         if func is None:
             return self._script_not_loaded(func_name, "Measurement")
+        confirmation = cfg.get("confirmation")
+        if confirmation:
+            if self.stop_flag.is_set():
+                return None, "已停止"
+            prompt = {**confirmation, "stop_requested": self.stop_flag.is_set}
+            self._logger.info("测量前人工确认：{}".format(prompt.get("title", case.name)))
+            accepted = self._request_pop(prompt)
+            if self.stop_flag.is_set():
+                return None, "已停止"
+            if not accepted:
+                return False, "操作员未确认，未执行测量"
         kwargs = self._build_args(cfg.get("params", []))
         self._logger.info("Measurement 函数：{}.{}".format(script, func_name))
         self._logger.info("Measurement 输入参数：{}".format(self._fmt_value(kwargs)))
-        future = self._pool.submit(self._safe_call, func, kwargs, "Measurement")
-        status = self._wait_with_control(future, case.timeout_ms, "Measurement")
-        if status == "stopped":
-            return None, "已停止"
-        if status == "timeout":
-            self._logger.error("Measurement 执行超时（{}ms）".format(case.timeout_ms))
-            return False, "测量超时（{}ms）".format(case.timeout_ms)
-        ret, error = future.result()
-        if error:
-            self._logger.error("{}".format(error))
-            return False, error
-        self._logger.info("Measurement 实际输出：{}".format(self._fmt_value(ret)))
+        for attempt in range(2):
+            future = self._pool.submit(self._safe_call, func, kwargs, "Measurement")
+            status = self._wait_with_control(future, case.timeout_ms, "Measurement")
+            if status == "stopped":
+                return None, "已停止"
+            if status == "timeout":
+                self._logger.error("Measurement 执行超时（{}ms）".format(case.timeout_ms))
+                return False, "测量超时（{}ms）".format(case.timeout_ms)
+            ret, error = future.result()
+            if error:
+                self._logger.error("{}".format(error))
+                return False, error
+            self._logger.info("Measurement 实际输出：{}".format(self._fmt_value(ret)))
+            if attempt or not isinstance(ret, dict) or not ret.get("password_required"):
+                break
+            # Older plans can use the prompt supplied by the measurement script.
+            password_prompt = cfg.get("password_prompt") or ret.get("password_prompt") or {}
+            password_arg = password_prompt.get("argument")
+            if not password_arg:
+                break
+            title = password_prompt.get("title", "输入密码")
+            self._logger.info("等待操作员输入密码：{}".format(title))
+            passwords = []
+            accepted = self._request_pop({
+                "title": title,
+                "content": ret.get("message", "请输入密码后重试。"),
+                "btn_true": "重试",
+                "password_callback": passwords.append,
+                "stop_requested": self.stop_flag.is_set,
+            })
+            if self.stop_flag.is_set():
+                return None, "已停止"
+            if not accepted or not passwords:
+                ret = {**ret, "message": "操作员取消输入密码，未完成此项 SSH 检查"}
+                return False, self._judge_measurement(cfg, ret)[1]
+            kwargs = {**kwargs, password_arg: passwords.pop()}
         return self._judge_measurement(cfg, ret)
 
     def _handle_loop(self, case):
@@ -935,6 +1030,7 @@ class EngineWorker(QThread):
         returns = cfg.get("returns", []) or []
         bind_details = []
         self._last_measurement_rows = []  # {name, value, lower, upper}
+        self._last_measurement_message = str(ret.get("message") or "") if isinstance(ret, dict) else ""
         if not returns:
             return True, "返回值：{}".format(ret)
         all_pass = True
@@ -945,18 +1041,23 @@ class EngineWorker(QThread):
             threshold = r.get("threshold", "")
             value = self._extract(ret, item)
             lower, upper = self._threshold_bounds(judge, threshold)
+            checked = bool(judge) and threshold not in (None, "")
+            ok = (value is not None and self._compare(judge, value, threshold)[0]) if checked else None
             self._last_measurement_rows.append({
                 "name": item if item not in ("", "*", "return") else "return",
+                "label": r.get("label", ""),
+                "reference": r.get("reference", ""),
                 "value": value,
                 "lower": lower,
                 "upper": upper,
                 "expected": threshold,
+                "judge": judge,
+                "passed": ok,
             })
             if bind_var:
                 self.variables.set_value(bind_var, value)
                 bind_details.append("{}→{}".format(item, bind_var))
-            if judge and threshold != "":
-                ok, msg = self._compare(judge, value, threshold)
+            if checked:
                 if not ok:
                     all_pass = False
                 bind_details.append("{} {} {} = {}".format(item, judge, threshold, ok))
@@ -977,7 +1078,7 @@ class EngineWorker(QThread):
          - 等于：如 `100`（判定=等于）      -> (100, 100)
          - 包含/长度/其它或解析失败          -> (None, None)
         """
-        thr = str(threshold or "").strip()
+        thr = str(threshold).strip() if threshold is not None else ""
         if not thr:
             return None, None
         rng = EngineWorker._split_range(thr)

@@ -499,8 +499,46 @@ class ReportBuilder:
         groups = _group_by_category(results)
 
         def _case_sub_rows(r):
-            """用例行下方的子表：Loop 会话（跨 7 列）。"""
+            """用例行下方的子表：测量项与 Loop 会话（跨 7 列）。"""
             sub = ""
+            measurements = r.get("measurements") or []
+            if measurements:
+                measurement_rows = []
+                for m in measurements:
+                    passed = m.get("passed")
+                    if passed is True:
+                        color, result = "#27ae60", "PASS"
+                    elif passed is False:
+                        color, result = "#e74c3c", "FAIL"
+                    else:
+                        color, result = "#95a5a6", "记录"
+                    expected = m.get("expected")
+                    if expected not in (None, ""):
+                        threshold = _fmt_calib_value(expected)
+                    else:
+                        threshold = _fmt_bounds(m.get("lower"), m.get("upper"))
+                    measurement_rows.append(
+                        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td>"
+                        "<td><font color='{}'><b>{}</b></font></td><td>{}</td></tr>".format(
+                            html.escape(str(m.get("label") or m.get("name", ""))),
+                            html.escape(str(_fmt_calib_value(m.get("value")))),
+                            html.escape(str(m.get("judge", ""))),
+                            html.escape(str(threshold)),
+                            color, result,
+                            html.escape(str(m.get("reference", "")))))
+                message = r.get("measurement_message")
+                if message:
+                    measurement_rows.append(
+                        "<tr><td colspan='6'>测量返回信息：{}</td></tr>".format(
+                            html.escape(str(message))))
+                sub += ("<tr><td colspan='7'><table class='sub'>"
+                        "<colgroup><col style='width:18%'><col style='width:20%'>"
+                        "<col style='width:12%'><col style='width:16%'>"
+                        "<col style='width:10%'><col style='width:24%'></colgroup>"
+                        "<tr bgcolor='#f8f9fa'>"
+                        "<th>测量项</th><th>实际值</th><th>判定条件</th><th>阈值</th>"
+                        "<th>结果</th><th>文档参考（不参与判定）</th></tr>{}</table></td></tr>"
+                        ).format("".join(measurement_rows))
             if r.get("sessions"):
                 session_rows = "".join(
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>"

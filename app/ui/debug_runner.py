@@ -67,6 +67,7 @@ class DebugRunner(QDialog):
         sb.setValue(sb.maximum())
 
     def _on_pop(self, config):
+        dlg = None
         try:
             dlg = PopDialog(config, self)
             result = dlg.exec_() == QDialog.Accepted
@@ -75,6 +76,9 @@ class DebugRunner(QDialog):
             syslog.exception("调试弹窗显示异常，按取消处理")
             self._append_log("弹窗显示异常，已按（取消）继续执行")
             result = False
+        finally:
+            if dlg is not None:
+                dlg.deleteLater()
         self.engine.pop_result = result
         self.engine.pop_requested.set()
 

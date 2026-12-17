@@ -412,10 +412,12 @@ body { margin: 0; background: #edf2f7; color: #25364a;
 .exec-sub { font-size: 14px; font-weight: 700; color: #17324a; margin: 22px 0 10px;
             padding-left: 10px; border-left: 3px solid #9dc9e8; }
 .exec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.exec-table th { background: #f0f5fa; color: #5b6b7e; font-weight: 600; text-align: left;
-                 padding: 9px 12px; border-bottom: 1px solid #dbe4ee; }
-.exec-table td { padding: 9px 12px; border-bottom: 1px solid #edf1f6; color: #44566c; }
-.exec-table td.num { text-align: center; font-variant-numeric: tabular-nums; }
+.exec-table th { background: #f0f5fa; color: #5b6b7e; font-weight: 600; text-align: center;
+                 padding: 9px 12px; border-bottom: 1px solid #dbe4ee; white-space: nowrap; }
+.exec-table td { padding: 9px 12px; border-bottom: 1px solid #edf1f6; color: #44566c;
+                 text-align: center; }
+.exec-table td:first-child { text-align: left; }
+.exec-table td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .exec-table tr.exec-total td { font-weight: 700; color: #17324a; background: #f6f8fb; }
 .exec-ok { color: #159a5b; font-weight: 600; }
 .exec-fail { color: #c0392b; font-weight: 600; }
@@ -435,10 +437,24 @@ body { margin: 0; background: #edf2f7; color: #25364a;
 .group-badge.fail { color: #c0392b; background: #fdecec; }
 .group-badge.skip { color: #78879a; background: #f0f3f7; }
 table.detail { border-collapse: collapse; width: 100%; background: #fff;
-               border: 1px solid #dbe4ee; border-radius: 10px; overflow: hidden; }
+               border: 1px solid #dbe4ee; border-radius: 10px; overflow: hidden;
+               table-layout: fixed; }
 table.detail th, table.detail td { border: 1px solid #e7edf3; padding: 8px;
-                                   text-align: left; font-size: 13px; }
+                                   text-align: left; font-size: 13px;
+                                   word-break: break-word; overflow-wrap: anywhere; }
 table.detail th { background: #f8f9fa; }
+table.detail table.sub { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 12px; }
+table.detail table.sub th, table.detail table.sub td { border: 1px solid #e7edf3; padding: 4px 6px;
+                                                      text-align: left; word-break: break-word;
+                                                      overflow-wrap: anywhere; }
+table.detail table.sub th { background: #f8f9fa; }
+.col-no { width: 8%; }
+.col-name { width: 21.5%; }
+.col-actual { width: 21.5%; }
+.col-crit { width: 24%; }
+.col-thr { width: 14%; }
+.col-res { width: 5%; }
+.col-dur { width: 6%; }
 footer { color: #7c8794; font-size: 12px; text-align: center; margin: 24px 0 4px; }
 @media (max-width: 900px) { .exec-kpi { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 720px) {
@@ -460,8 +476,9 @@ class ReportBuilder:
 
     def build_html(self):
         plan = self.plan
-        # 延时用例仅用于流程等待，不在报告中展示，也不计入统计
-        results = [r for r in self.results if r.get("type") != "delay"]
+        # 延时用例仅用于流程等待，跳过用例未执行，均不在报告中展示，也不计入统计
+        results = [r for r in self.results
+                   if r.get("type") != "delay" and not r.get("skipped")]
         is_final = bool((plan.settings or {}).get("is_final", False))
         line_label = "总装线" if is_final else "分装线"
         report_title = "{} {}检测报告".format(plan.name or "未命名计划", line_label).strip()
@@ -482,16 +499,8 @@ class ReportBuilder:
         groups = _group_by_category(results)
 
         def _case_sub_rows(r):
-            """用例行下方的子表：payload（参数/值）与 Loop 会话（跨 7 列）。"""
+            """用例行下方的子表：Loop 会话（跨 7 列）。"""
             sub = ""
-            if r.get("payload"):
-                payload_sub = "".join(
-                    "<tr><td>{}</td><td>{}</td></tr>".format(
-                        html.escape(str(k)), html.escape(_fmt_calib_value(v)))
-                    for k, v in r["payload"].items())
-                sub += ("<tr><td colspan='7'><table border='1' cellpadding='4' "
-                        "style='border-collapse:collapse;width:100%'><tr bgcolor='#eaf3fb'>"
-                        "<th>参数</th><th>值</th></tr>{}</table></td></tr>").format(payload_sub)
             if r.get("sessions"):
                 session_rows = "".join(
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>"
@@ -505,8 +514,11 @@ class ReportBuilder:
                         "#27ae60" if s.get("passed") else "#e74c3c",
                         "PASS" if s.get("passed") else "FAIL")
                     for i, s in enumerate(r["sessions"]))
-                sub += ("<tr><td colspan='7'><table border='1' cellpadding='4' "
-                        "style='border-collapse:collapse;width:100%'><tr bgcolor='#f8f9fa'>"
+                sub += ("<tr><td colspan='7'><table class='sub'>"
+                        "<colgroup><col style='width:6%'><col style='width:14%'>"
+                        "<col style='width:14%'><col style='width:16%'><col style='width:26%'>"
+                        "<col style='width:16%'><col style='width:8%'></colgroup>"
+                        "<tr bgcolor='#f8f9fa'>"
                         "<th>#</th><th>名称</th><th>输入</th><th>期望值</th><th>实际值</th>"
                         "<th>判定</th><th>结果</th></tr>{}</table></td></tr>").format(session_rows)
             return sub
@@ -532,7 +544,7 @@ class ReportBuilder:
                     "<td>{thr}</td><td style='color:{color}'><b>{status}</b></td><td>{dur:.3f}s</td></tr>{sub}".format(
                         no=html.escape(str(r.get("case_no") or r.get("index", ""))),
                         name=html.escape(str(r.get("name", ""))),
-                        actual=html.escape(str(_actual_value(r))),
+                        actual=html.escape(str(_actual_value(r))).replace("；", "<br>"),
                         crit=html.escape(str(r.get("criterion", ""))),
                         thr=html.escape(str(_threshold_text(r))),
                         color=color, status=html.escape(status),
@@ -541,6 +553,9 @@ class ReportBuilder:
                 "<h2 class='group-head'>" + html.escape(cat) +
                 "<span class='group-badge " + badge_cls + "'>" + badge_txt + "</span></h2>\n"
                 "<table class='detail'>\n"
+                "<colgroup><col class='col-no'><col class='col-name'><col class='col-actual'>"
+                "<col class='col-crit'><col class='col-thr'><col class='col-res'>"
+                "<col class='col-dur'></colgroup>\n"
                 "<tr><th>用例编号</th><th>测试项</th><th>实际值</th><th>判定条件</th>"
                 "<th>阈值</th><th>结果</th><th>耗时</th></tr>\n"
                 + "\n".join(case_rows) + "\n</table>")
@@ -549,19 +564,17 @@ class ReportBuilder:
         # ---- 检测结论（自动生成） ----
         lead = (
             "本次 <b>{sn}</b> {plan} 共 <b>{total} 项</b>检测，"
-            "通过 <b>{passed} 项</b>、失败 <b>{failed} 项</b>、跳过 <b>{skipped} 项</b>，"
+            "通过 <b>{passed} 项</b>、失败 <b>{failed} 项</b>，"
             "通过率 <b>{rate:.1f}%</b>。".format(
                 sn=html.escape(str(self.sn or "")),
                 plan=html.escape(plan.name or ""),
                 total=total, passed=passed, failed=failed,
-                skipped=skipped, rate=pass_rate)
+                rate=pass_rate)
         )
         if failed:
             lead += "存在 <b>{} 项</b>失败，请现场排查。".format(failed)
         else:
             lead += "全部检测通过，无失败项。"
-        if skipped:
-            lead += "另有 <b>{} 项</b>标记跳过，未计入通过率。".format(skipped)
         lead += "检测耗时 <b>{}</b>。".format(_fmt_duration(total_duration))
 
         # ---- 各检测类别结果与占比（按序列分组） ----
@@ -572,23 +585,19 @@ class ReportBuilder:
                 "<tr><td>{cat}</td><td class='num'>{total}</td>"
                 "<td class='num exec-ok'>{passed}</td>"
                 "<td class='num {fcls}'>{failed}</td>"
-                "<td class='num {scls}'>{skipped}</td>"
                 "<td class='exec-bar-cell'><div class='exec-bar'><i style='width:{pct:.1f}%'></i></div>"
                 "<div class='exec-pct'>{pct:.1f}%</div></td></tr>".format(
                     cat=html.escape(cat), total=g["total"], passed=g["passed"],
                     fcls="exec-fail" if g["failed"] else "exec-zero", failed=g["failed"],
-                    scls="exec-zero" if g["skipped"] else "", skipped=g["skipped"],
                     pct=pct))
         cat_rows.append(
             "<tr class='exec-total'><td>合计</td><td class='num'>{total}</td>"
             "<td class='num exec-ok'>{passed}</td>"
             "<td class='num {fcls}'>{failed}</td>"
-            "<td class='num {scls}'>{skipped}</td>"
             "<td class='exec-bar-cell'><div class='exec-bar'><i style='width:100%'></i></div>"
             "<div class='exec-pct'>{rate:.1f}% 通过</div></td></tr>".format(
                 total=total, passed=passed,
                 fcls="exec-fail" if failed else "exec-zero", failed=failed,
-                scls="exec-zero" if skipped else "", skipped=skipped,
                 rate=pass_rate))
         cat_rows_html = "\n".join(cat_rows)
 
@@ -615,15 +624,16 @@ class ReportBuilder:
             "  <div class='exec-kpi'>\n"
             "    <div><small>总体结论</small><strong class='" + kpi_cls + "'>" + overall_text + "</strong></div>\n"
             "    <div><small>检测总项数</small><strong>" + str(total) + "</strong></div>\n"
-            "    <div><small>通过率</small><strong class='" + kpi_cls + "'>" + "{:.1f}%".format(pass_rate) + "</strong></div>\n"
-            "    <div><small>通过 / 失败 / 跳过</small><strong class='exec-split'>" + "{} / {} / {}".format(passed, failed, skipped) + "</strong></div>\n"
-            "    <div><small>检测耗时</small><strong>" + _fmt_duration(total_duration) + "</strong></div>\n"
             "    <div><small>检测类别</small><strong>" + str(n_cat) + "</strong></div>\n"
+            "    <div><small>通过率</small><strong class='" + kpi_cls + "'>" + "{:.1f}%".format(pass_rate) + "</strong></div>\n"
+            "    <div><small>通过 / 失败</small><strong class='exec-split'>" + "{} / {}".format(passed, failed) + "</strong></div>\n"
+            "    <div><small>检测耗时</small><strong>" + _fmt_duration(total_duration) + "</strong></div>\n"
+           
             "  </div>\n"
             "  <div class='exec-sub'>各检测类别结果与占比</div>\n"
             "  <table class='exec-table'>\n"
             "    <thead><tr><th>检测类别</th><th class='num'>项数</th><th class='num'>通过</th>"
-            "<th class='num'>失败</th><th class='num'>跳过</th><th class='exec-bar-cell'>占比</th></tr></thead>\n"
+            "<th class='num'>失败</th><th class='exec-bar-cell'>占比</th></tr></thead>\n"
             "    <tbody>\n" + cat_rows_html + "\n</tbody>\n"
             "  </table>\n"
             "</section>\n"
